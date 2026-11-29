@@ -29,6 +29,13 @@ def patch(addr, old, new):
     d[o:o+len(new)] = new
 # 1) VFO count = 3 on the HA1G init path
 patch(0x35ace, bytes.fromhex('84f89c80' '6770'), bytes.fromhex('0320' '84f89c00'))
+# 1b) P001 (from D029): the 2-VFO view always shows A and B.  Stock module 5 case 2 (0x38064, # display cycle single -> 2-VFO,
+#     and its partner swap) adds a partner to the selected VFO: A+B, B+C, C+A.  Stock code was only written for the
+#     A/B pair (several places use the VFO letter as its card position), so the mask is set to A|B; if C was selected,
+#     the list rebuild (0x352a0) selects the first shown VFO (A).  Then the stock apply step (0x380f2: 0x37ce0).
+_ab = asm("ldr r0, [r4, #0x28]; ldrb.w r1, [r0, #0x49]; bic r1, r1, #0x70; orr r1, r1, #0x30; strb.w r1, [r0, #0x49]; b 0x380f2", 0x38064)
+patch(0x38064, bytes.fromhex('20b1012816d0022841d132e05db1a06a10f8491f'), _ab)
+assert bytes(d[0x380f2-B:0x380f6-B]) == bytes.fromhex('3846fff7')   # mov r0, r7; bl 0x37ce0
 # 2) layout-3 panel fill in a cave appended after the scope cave
 CAVE = B + len(d)
 assert CAVE % 4 == 0
@@ -124,8 +131,8 @@ patch(0x19108, bytes.fromhex('0a21'), bytes.fromhex('6421'))   # movs r1,#0xa ->
 patch(0x1889f, b'5', b'4')                                     # 0x18898 "%03d.%05d" -> "%03d.%04d" (shared by six)
 patch(0x1ab32, bytes.fromhex('0a21'), bytes.fromhex('6421'))   # movs r1,#0xa -> #0x64 (0x1abec formatter)
 patch(0x1abf3, b'5', b'4')                                     # 0x1abec "%03d.%05d" -> "%03d.%04d"
-# version suffix QRP13 -> revision scheme Dnnn (D001 = 2026-11-24 baseline, was Q3V12)
-REV = 'D022'
+# version suffix QRP13 -> revision scheme Dnnn test builds, Pnnn production builds (D001 = 2026-11-24 baseline, was Q3V12)
+REV = 'P001'
 i = d.find(b'V%d.%d.%d.%03dQRP13\0'); assert i > 0 and len(REV) <= 5
 d[i:i+20] = (b'V%d.%d.%d.%03d' + REV.encode()).ljust(20, b'\0')
 END = B + len(d)

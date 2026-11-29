@@ -92,6 +92,9 @@ put(0x1b572,asm('bl #0x40c70',0x1b572),asm(f'bl #{SYM["tpl3_create"]}',0x1b572))
 # D011: same for the 2-VFO main screen (template 0x5a63c, n=31)
 put(0x1b59e,asm('bl #0x40c70',0x1b59e),asm(f'bl #{SYM["tpl3_create"]}',0x1b59e))
 put(0x383ce,bytes.fromhex('0d2d0fd0'),asm(f'b.w #{SYM["ptt_glue"]}',0x383ce))
+put(0x38482,asm('bl #0x157ba',0x38482),asm(f'bl #{SYM["fm_post"]}',0x38482))   # P001: freq-mode TX set-up for the VFO that transmits (by panel slot)
+put(0x38498,bytes.fromhex('384659e7'),asm(f'b.w #{SYM["ptt_exit_glue"]}',0x38498))   # P001: PTT handler exit -> restore shared buffers on release
+put(0x364b8,bytes.fromhex('0a2204a9'),asm(f'b.w #{SYM["wake_glue"]}',0x364b8))   # P001: side-key PTT lights a dark screen
 # Key Function Select: Band Scope (function id 40) as row 12, Prog PTT row 13
 put(0x1d31c,asm('ldr.w r8, [pc, #0x29c]',0x1d31c),asm(f'b.w #{SYM["kf_fill_glue"]}',0x1d31c))
 put(0x1d3d0,bytes.fromhex('60780c21'),asm(f'b.w #{SYM["kf_open_glue"]}',0x1d3d0))

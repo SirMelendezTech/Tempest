@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Tempitor. Part of Tempest, see LICENSE and NOTICE at the repository root.
 """Emulate the S-meter / band-scope add-on with Unicorn (vfo3 copy: 3-VFO view gets full meter + scope).
 usage: verify_scope.py MON_TAFR.bin IMG.bin   (IMG = scope build, or the 3-VFO build from build_vfo3.py)"""
+from keystone import Ks, KS_ARCH_ARM, KS_MODE_THUMB
 import sys,struct,hashlib,os
 from unicorn import *
 from unicorn.arm_const import *
@@ -27,8 +28,8 @@ VFO3={0x35ace,0x191fc,0x19290,0x16c78,0x1482e}
 v3=[(s,n) for s,n in sites if any(s<=e<s+n for e in VFO3) or T3<=s<T3E or s>=CAVE-8]
 if v3: print('   3-VFO build sites (checked by tools/vfo3):',[hex(s) for s,n in v3])
 code_sites=[(s,n) for s,n in sites if not (T2<=s<T2E) and (s,n) not in v3]
-NEW9=(0x14860,0x1930e,0x192fe,0x15920,0x15944,0x159ea,0x159fa,0x15a84,0x15aa2,0x1d31c,0x1d3d0,0x1d55c,0x368c0,0x36796,0x383ce,0x1c518,0x1c53c,0x1c5e0,0x1c5f0,0x1c678,0x1c696,0x1c6c6,0x1c6ce,0x36794,0x368f6,0x1b572,0x1b59e,0x14fe2,0x45c40)   # D003, D006 key-lock sites, D008 3-VFO create, D020 palette
-NEW9+=(0x184ae,0x1889f,0x1899a,0x18ac8,0x18b88,0x18c8a,0x19108,0x1ab32,0x1abf3,0x15190,0x2baba,0x2bade,0x2bb34)   # D018/D019 4-decimal freq (build_vfo3), D010+ logo (build_logo)
+NEW9=(0x14860,0x1930e,0x192fe,0x15920,0x15944,0x159ea,0x159fa,0x15a84,0x15aa2,0x1d31c,0x1d3d0,0x1d55c,0x368c0,0x36796,0x383ce,0x1c518,0x1c53c,0x1c5e0,0x1c5f0,0x1c678,0x1c696,0x1c6c6,0x1c6ce,0x36794,0x368f6,0x1b572,0x1b59e,0x14fe2,0x45c40,0x364b8,0x38482,0x38498)   # P001 Mmi queue receive (dark-screen wake) + PTT handler sites, D003, D006 key-lock sites, D008 3-VFO create, D020 palette
+NEW9+=(0x184ae,0x1889f,0x1899a,0x18ac8,0x18b88,0x18c8a,0x19108,0x1ab32,0x1abf3,0x15190,0x2baba,0x2bade,0x2bb34,0x38064)   # P001 2-VFO always A/B (build_vfo3), D018/D019 4-decimal freq (build_vfo3), D010+ logo (build_logo)
 OLD=(0x101e6,0xad52,0xb3f8,0x14aec,0x38830,0x38a3c,0x3b852,0xfdb8,0x1001e,0xfc88,0x39aa8,0x15e8d)
 print('   code sites:',[hex(s) for s,n in code_sites])
 check('only the 11 scope patch sites + version string + the 13 build-9 sites (green panel, Radio Setting item 15, Key Function Select, side key) + D003 PTT + Key Function item 4 + D006 key-lock + D008 3-VFO create sites changed outside the two-VFO dialog template',
@@ -564,7 +565,7 @@ for a,b in ((0x38830,'popup_hook'),(0x38a3c,'popup_hook'),(0x39aa8,'popup_hook')
     ins=next(capstone.Cs(capstone.CS_ARCH_ARM,capstone.CS_MODE_THUMB).disasm(img[a-B:a-B+4],a))
     check(f'{a:#x} calls {b}',ins.mnemonic=='bl' and int(ins.op_str[1:],16)==SYM[b])
 print('--- 9. version string ---')
-o=0x15e88-B; check('Radio Information format is V%d.%d.%d.%03dQRP13 (or Q3VFn on a 3-VFO build)',img[o:o+20]==b'V%d.%d.%d.%03dQRP13\0' or img[o:o+17]==b'V%d.%d.%d.%03dQ3V' or img[o:o+15]==b'V%d.%d.%d.%03dD')
+o=0x15e88-B; check('Radio Information format is V%d.%d.%d.%03dQRP13 (or Q3VFn on a 3-VFO build)',img[o:o+20]==b'V%d.%d.%d.%03dQRP13\0' or img[o:o+17]==b'V%d.%d.%d.%03dQ3V' or img[o:o+15] in (b'V%d.%d.%d.%03dD',b'V%d.%d.%d.%03dP'))
 import os
 if os.environ.get('PREVIEW'):
     from PIL import Image,ImageDraw,ImageFont
@@ -657,4 +658,86 @@ if os.environ.get('WFDUMP'):
     mu.mem_write(msg,struct.pack('<iIII',0x0f,st()['hm'],0,0)); gui.clear(); call(cbw,msg)
     mc=[(n,[a[0].decode(),list(a[1]),a[2]] if n=='text' else a) for n,a in gui if n in ('color','fill','text')]
     json.dump({'wf':wfc,'meter':mc},open(os.environ['WFDUMP'],'w'))
+print('--- 12. P001: 2-VFO view always A/B ---')
+_o=0x38064-B; check('P001: module 5 case 2 (# cycle -> 2 VFOs) sets the shown mask to A|B, then the stock apply step',img[_o:_o+20]==bytes.fromhex('a06a90f8491021f0700141f0300180f849103ce0'))
+print('--- 11. P001 (D025/D027/D028) side-key PTT on a non-selected VFO, dark screen ---')
+zl=[]
+def h_zone(uc,a,sz,u): zl.append(('zone',r('R0'),r('R1'),r('R2'))); uc.mem_write(r('R1'),b'\x5a'*0x90); ret(uc,0)
+def h_ch(uc,a,sz,u):
+    sp=r('SP'); a4,a5=struct.unpack('<II',rd(sp,8)); zl.append(('ch',r('R0'),r('R1'),r('R2'),r('R3'),a4,a5)); uc.mem_write(RADIO+0x144+0,b''); ret(uc,0)
+def h_rec(uc,a,sz,u):
+    sp=r('SP'); out=struct.unpack('<I',rd(sp,4))[0]; zl.append(('rec',r('R0'),r('R1'),r('R2'),r('R3'),out)); uc.mem_write(out,b'\xa5'*0x25); ret(uc,1)
+posted=[]
+def h_post(uc,a,sz,u):
+    sp=r('SP'); a4,a5=struct.unpack('<II',rd(sp,8)); posted.append((r('R1'),r('R2'),r('R3'),a4,a5))
+    if r('R1')==3 and r('R3')==2: uc.mem_write(r('R2'),b'\x77'*0x25); uc.mem_write(RADIO+0x140,struct.pack('<H',a4))
+    ret(uc,0)
+mu.hook_add(UC_HOOK_CODE,h_zone,begin=0x31ffa,end=0x31ffa); mu.hook_add(UC_HOOK_CODE,h_ch,begin=0x31f0a,end=0x31f0a)
+mu.hook_add(UC_HOOK_CODE,h_rec,begin=0x3140c,end=0x3140c); mu.hook_add(UC_HOOK_CODE,h_post,begin=0x157ba,end=0x157ba)
+ZLIST=0x20008000; ZREC=0x20008200; ZFIX=S+224; PTT_MINE,PTT_VFO=S+200,S+199
+LIST0=bytes(range(0x90)); REC0=bytes(range(0x80,0xa8))
+def bufs(): mu.mem_write(ZLIST,LIST0); mu.mem_write(ZREC,REC0); mu.mem_write(RADIO+0x140,struct.pack('<H',0x123))
+def bufs_ok(): return rd(ZLIST,0x90)==LIST0 and rd(ZREC,0x28)==REC0 and rd(RADIO+0x140,2)==struct.pack('<H',0x123)
+mu.mem_write(RADIO+0x13c,struct.pack('<I',ZLIST)); mu.mem_write(RADIO+0x144,struct.pack('<I',ZREC))
+def vfo(v,zone,pos,mode): mu.mem_write(RADIO+6*v+0xa2,struct.pack('<H',zone)); mu.mem_write(RADIO+6*v+0xb0,struct.pack('<H',pos)); mu.mem_write(RADIO+6*v+0xb4,bytes([mode]))
+vfo(0,2,122,0); vfo(1,5,0,0); vfo(2,9,3,2)
+def side(v): mu.mem_write(PTT_MINE,b'\1'); mu.mem_write(PTT_VFO,bytes([v]))
+mu.mem_write(msg,bytes(8)); mu.mem_write(msg+4,struct.pack('<I',RADIO))
+bufs(); zl.clear(); side(1); call(SYM['ptt_target'],0xd,0,RADIO); got=r('R0')
+check('SK on VFO B (channel mode, other zone), A selected: keys B, loads B\'s zone 5 then resolves B position 0',
+      got==1 and zl==[('zone',RADIO,ZLIST,5),('ch',RADIO,ZLIST,0,1,1,0)] and rd(ZFIX,1)[0]==1)
+def pev(ev,txbit): mu.mem_write(msg+0xc,bytes([0xd,ev])); mu.mem_write(RADIO+9,bytes([2 if txbit else 0]))
+mu.mem_write(ZLIST,b'\x5a'*4); pev(1,1); zl.clear(); call(SYM['ptt_exit'],msg)
+check('  D027: handler exit on the down that started TX keeps B\'s buffers in place while transmitting',rd(ZLIST,4)==b'\x5a'*4 and rd(ZFIX,1)[0]==1)
+pev(3,1); zl.clear(); call(SYM['ptt_exit'],msg)
+check('  PTT release puts A\'s zone list, record buffer and record index back unchanged',bufs_ok() and rd(ZFIX,1)[0]==0 and zl==[])
+mu.mem_write(ZLIST,b'\x11'*4); call(SYM['ptt_exit'],msg)
+check('  a second exit (release) does nothing',rd(ZLIST,4)==b'\x11'*4)
+mu.mem_write(0x1fffaacc,bytes([3,0,0,0,1,2]))   # 3-VFO view: A,B,C
+bufs(); zl.clear(); posted.clear(); side(2); call(SYM['ptt_target'],0xd,0,RADIO)
+check('VFO C in frequency mode: no zone work before TX',r('R0')==2 and zl==[] and rd(ZFIX,1)[0]==1)
+call(SYM['fm_post'],msg,6,0,4,regs={})
+check('  handler\'s freq-mode set-up runs for C, not the selected A: C record -> 0x144 buffer, module 3 case 2 (C,C), case 4 (C, list entry)',
+      zl==[('rec',2,2,0,0x25,ZREC)] and posted==[(3,ZLIST,2,2,2),(3,0,4,2,0x7777)])
+pev(1,0); call(SYM['ptt_exit'],msg); check('  D027: TX refused (radio[9] bit 1 cleared): buffers restored right away',bufs_ok() and rd(ZFIX,1)[0]==0)
+bufs(); side(2); call(SYM['ptt_target'],0xd,0,RADIO); mu.mem_write(ZREC,b'\x33'*4); side(1); call(SYM['ptt_target'],0xd,0,RADIO)
+pev(3,1); call(SYM['ptt_exit'],msg); check('  D027: second key while transmitting keeps the first saved copy; release restores the original',bufs_ok() and rd(ZFIX,1)[0]==0)
+TXSET=S+202
+mu.mem_write(0x1fffaacc,bytes([2,0,0,1,2]))   # D028: 2-VFO view with the B/C pair (slot 0 = B, slot 1 = C), B selected
+bufs(); side(1); call(SYM['ptt_target'],0xd,1,RADIO); posted.clear(); zl.clear(); call(SYM['fm_post'],msg,6,0,4,regs={})
+check('D028 B/C pair, TX on the selected B: set-up for B at panel slot 0 (stock used id 1 = slot of C)',zl==[('rec',2,1,0,0x25,ZREC)] and posted==[(3,ZLIST,2,1,0),(3,0,4,1,0x7777)])
+pev(3,1); call(SYM['ptt_exit'],msg)
+bufs(); side(2); call(SYM['ptt_target'],0xd,1,RADIO); posted.clear(); zl.clear(); call(SYM['fm_post'],msg,6,0,4,regs={})
+check('D028 B/C pair, side key on C: set-up for C at panel slot 1',zl==[('rec',2,2,0,0x25,ZREC)] and posted==[(3,ZLIST,2,2,1),(3,0,4,2,0x7777)])
+pev(3,1); call(SYM['ptt_exit'],msg); check('  release restores the buffers',bufs_ok())
+mu.mem_write(TXSET,b'\0'); posted.clear(); zl.clear(); call(SYM['fm_post'],msg,6,0,4,regs={})
+check('module 6 case 4 not from a PTT press: stock call passed through',posted==[(6,0,4,0,0)] and zl==[])
+mu.mem_write(0x1fffaacc,bytes([3,0,0,0,1,2]))
+bufs(); zl.clear(); side(0); call(SYM['ptt_target'],0xd,0,RADIO)
+check('TX on the selected VFO: nothing extra (stock path)',r('R0')==0 and zl==[] and rd(ZFIX,1)[0]==0)
+zl.clear(); call(SYM['ptt_target'],0xc,1,RADIO)
+check('main PTT with Side Key PTT off: selected VFO, nothing extra',r('R0')==1 and zl==[])
+check('0x38482 (freq-mode set-up) calls fm_post',img[0x38482-B:0x38486-B]==bytes(Ks(KS_ARCH_ARM,KS_MODE_THUMB).asm(f'bl #{SYM["fm_post"]}',0x38482)[0]))
+g0=SYM['ptt_glue']-B
+check('ptt_glue passes the radio (r4) as the third argument',img[g0:g0+6]==bytes.fromhex('284631462246'))
+check('0x38498 (PTT handler exit) branches to ptt_exit_glue',img[0x38498-B:0x3849c-B]==bytes(Ks(KS_ARCH_ARM,KS_MODE_THUMB).asm(f'b.w #{SYM["ptt_exit_glue"]}',0x38498)[0]))
+# dark screen (wake_filter: Mmi queue receive, no PTT Delay in P001)
+RAW=0x20003400
+def pdcall(got,key=0x12,ev=1,typ=1,t=None):
+    if got==1: mu.mem_write(RAW,bytes([typ,key,0,0])+struct.pack('<I',ev)+b'\x77\x66\x55\x44')
+    else: mu.mem_write(RAW,b'\xee'*12)
+    call(SYM['wake_filter'],RAW,got,RADIO); return r('R0')
+lit=[]; VT=0x20008100; FNL=0x7ff00
+def h_lit(uc,a,sz,u): lit.append((r('R0'),r('R1'))); ret(uc,0)
+mu.hook_add(UC_HOOK_CODE,h_lit,begin=FNL,end=FNL); mu.mem_write(FNL,b'\x70\x47')
+mu.mem_write(RADIO+0x8c,struct.pack('<I',VT)); mu.mem_write(VT+0x14,struct.pack('<I',FNL|1)); mu.mem_write(SETB+0x55,bytes([0x50]))
+mu.mem_write(SETB+0x1c,b'\x1f'); mu.mem_write(RADIO+8,b'\0')
+check('screen dark, SK1 = PTT, no delay: backlight turned on (level 5) and the down passes',pdcall(1,key=0x14)==1 and lit==[(RADIO,5)])
+lit.clear(); mu.mem_write(RADIO+8,b'\x80')
+check('  screen lit: nothing extra',pdcall(1,key=0x14)==1 and lit==[])
+lit.clear(); mu.mem_write(RADIO+8,b'\0')
+check('  main PTT: stock lights it itself, not us',pdcall(1,key=0x12)==1 and lit==[])
+check('  SK1 normal function (not PTT): stock behaviour (first press only wakes the screen)',(mu.mem_write(SETB+0x1c,b'\0'),pdcall(1,key=0x14))[1]==1 and lit==[])
+mu.mem_write(SETB+0x1c,b'\0'); mu.mem_write(RADIO+8,b'\0')
+check('  queue timeout: nothing to process',pdcall(0)==0)
 print(); print('RESULT:','ALL CHECKS PASS' if ok else 'FAILURES PRESENT'); sys.exit(0 if ok else 1)

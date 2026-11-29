@@ -19,7 +19,7 @@ d = bytearray(open(src, 'rb').read())
 B = 0x4000
 i = d.find(b'V%d.%d.%d.%03d'); assert i > 0
 REV = sys.argv[3] if len(sys.argv) > 3 else d[i+14:i+20].split(b'\0')[0].decode()
-assert REV.startswith('D'), REV
+assert REV[:1] in ('D','P'), REV   # Dnnn test builds, Pnnn production builds
 d += b'\0' * (-len(d) % 4)
 ORG = B + len(d)
 
