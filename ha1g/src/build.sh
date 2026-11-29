@@ -17,7 +17,7 @@ T=$HERE/tools
 
 STOCK_SHA=267bee83b844d99f76a008ab2698a822c78fd8fecc27ab6cd79e4f869e8f2d77
 MON_TAFR_SHA=09a75c39fc04dac7dcc8e8a96d72aa99bf0bce37f7b4d5378db30d3eaf242943
-D023_SHA=6e553aa6fe97702391b0be09e3f23511bdca284fff80b2cc1d8d9c3605358304
+D023_SHA=20d7a9398a4fa4320ab89baae737a6cd399c60387381b055eb3f2c9ec0f9b8ee
 
 sha() { python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"; }
 check() {

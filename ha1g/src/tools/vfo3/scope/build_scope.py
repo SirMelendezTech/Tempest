@@ -20,6 +20,7 @@ Patch sites
   0x38a3c  same for the 5 s card after RX ends
   0x3635a  backlight tick turn-on check -> b.w lpd_bl_glue (D023 Low Power Disp: RX/TX leave the display off)
   0x3606e  key/knob turn-on check -> b.w lpd_key_glue (D023: PTT keys leave the display off)
+  0x36032  PTT key (raw 0x12) turn-on -> b.w lpd_k12_glue (D023)
   version  Radio Information suffix gains 'P13' (V1.1.14.002QRP13)
 """
 import sys,hashlib,struct,argparse,os,keystone
@@ -104,6 +105,8 @@ put(0x368c0,asm('bl #0x36670',0x368c0),asm(f'bl #{SYM["sk_map"]}',0x368c0))
 put(0x3635a,asm('ldrb r0, [r4, #8]; lsls r0, r0, #0x18; bmi #0x363c2',0x3635a),asm(f'b.w #{SYM["lpd_bl_glue"]}; nop',0x3635a))
 # D023: Low Power Disp - key/knob wake in the input event handler goes through lpd_key_glue (PTT keys leave the display off)
 put(0x3606e,asm('ldrb r0, [r4, #8]; lsls r0, r0, #0x18; bmi #0x360a8',0x3606e),asm(f'b.w #{SYM["lpd_key_glue"]}; nop',0x3606e))
+# D023: Low Power Disp - the PTT (raw key 0x12) turns the light on unconditionally at 0x36032..0x36042 -> lpd_k12_glue
+put(0x36032,asm('ldr r0, [r4, #0x28]; ldrb.w r0, [r0, #0x55]',0x36032),asm(f'b.w #{SYM["lpd_k12_glue"]}; nop',0x36032))
 put(0x14aec,struct.pack('<I',0x146e5),struct.pack('<I',SYM['dlg_hook']|1))
 # D010: standby-screen keys go through wf_key (waterfall marker: Up/Down move it, Menu = Go)
 put(0x14fe2,asm('bl #0x14bec',0x14fe2),asm(f'bl #{SYM["wf_key"]}',0x14fe2))

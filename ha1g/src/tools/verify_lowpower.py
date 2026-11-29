@@ -27,6 +27,7 @@ OFF_FLAG,OFF_EVT,OFF_RF,OFF_22,OFF_BK=0x08,0x0d,0x1b,0x22,0x158
 BRIGHT=0xA0                      # settings+0x55: brightness 10 in the high nibble
 RELOAD=300                       # what the stubbed bkTime reload (0x35cf4) returns
 TICK=(0x362e8,(0x363e2,)); KEY=(0x3606e,(0x36096,0x360a8))   # start, stop addresses (0x360a8 = key handled, no turn-on)
+KEY12=(0x3602a,(0x36096,0x360a8))   # key event from the code test: raw 0x12 (PTT) has its own turn-on at 0x36032
 
 def emu(img):
     mu=Uc(UC_ARCH_ARM,UC_MODE_THUMB)
@@ -53,7 +54,8 @@ def run(img,span,light,evt=0,rf=0,f22=0,bk=0,key=None,setup=None):
         if addr==0xe52c: calls.append(uc.reg_read(UC_ARM_REG_R1))     # bkCtrl entry: record, run it
         elif addr in (0x932c,0xc1ae,0xca88): ret(uc,0)               # printf, backlight hardware
         elif addr==0x35cf4: ret(uc,RELOAD)                           # bkTime reload
-    hs=[mu.hook_add(UC_HOOK_CODE,hook,begin=a,end=a) for a in (0xe52c,0x932c,0xc1ae,0xca88,0x35cf4)]
+        elif addr in (0x151c6,0x157ba): ret(uc,0)                    # UI state query / UI message post
+    hs=[mu.hook_add(UC_HOOK_CODE,hook,begin=a,end=a) for a in (0xe52c,0x932c,0xc1ae,0xca88,0x35cf4,0x151c6,0x157ba)]
     hs+=[mu.hook_add(UC_HOOK_CODE,lambda uc,a,s,u: uc.emu_stop(),begin=e,end=e) for e in span[1][1:]]
     for r,v in ((UC_ARM_REG_R4,RADIO),(UC_ARM_REG_R7,1),(UC_ARM_REG_SB,0),(UC_ARM_REG_SP,SP),
                 (UC_ARM_REG_R6,0x2002e000),(UC_ARM_REG_R8,0x2002e100),(UC_ARM_REG_LR,RET|1)):
@@ -81,6 +83,10 @@ SCEN=[
  ('PTT down (0xc), light off',         KEY, dict(light=0,key=(0x0c,1)),    True, False),
  ('PTT release (0xc), light off',      KEY, dict(light=0,key=(0x0c,3)),    True, False),
  ('PTT down (0xc), light on',          KEY, dict(light=1,key=(0x0c,1)),    True, True),
+ ('PTT raw 0x12 down, light off',       KEY12,dict(light=0,key=(0x12,1)),   True, False),
+ ('PTT raw 0x12 release, light off',    KEY12,dict(light=0,key=(0x12,3)),   True, False),
+ ('PTT raw 0x12, light on',             KEY12,dict(light=1,key=(0x12,1)),   True, True),
+ ('key (Up) via code test, light off',  KEY12,dict(light=0,key=(0x07,1)),   True, True),
 ]
 
 def report(img,label,setup=None):

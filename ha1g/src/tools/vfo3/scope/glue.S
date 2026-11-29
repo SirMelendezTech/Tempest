@@ -311,3 +311,20 @@ lpd_key_glue:
   ldr ip, =0x360a9        @ light on, or Low Power Disp PTT: key handling only
   bx ip
   .ltorg
+@ 0x36032 in the input event handler, key code 0x12 (PTT) path (stock: ldr r0,[r4,#0x28];
+@ ldrb.w r0,[r0,#0x55]; lsrs r1,r0,#4; ... blx bkCtrl at 0x36042; then bl 0x151c6 at 0x36044),
+@ r4 = radio.  r1-r3, ip and lr are dead here (0x36038/0x3603e set r1/r2, 0x36044 is a call).
+@ lpd_ptt12() != 0 -> skip the turn-on (0x36044); else redo the two stock loads and continue at 0x36038.
+  .global lpd_k12_glue
+  .thumb_func
+lpd_k12_glue:
+  bl lpd_ptt12
+  cbnz r0, 1f
+  ldr r0, [r4, #0x28]
+  ldrb.w r0, [r0, #0x55]
+  ldr ip, =0x36039
+  bx ip
+1:
+  ldr ip, =0x36045
+  bx ip
+  .ltorg

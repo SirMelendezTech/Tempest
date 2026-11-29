@@ -81,7 +81,7 @@ typedef struct {
   u8 nohop, mdue;      /* ticks since the last hop; odd ticks since the last settled meter reading */
   s16 meter_t, other_t, last_raw; /* same readings in 0.1 dB (raw RSSI is 0.5 dB) for the S5.3-style label */
   u8 persist_ok, span, span_ok, rxslot; /* saved on/off read; span code (EEPROM 0xFC); panel painted green (0xff none) */
-  u8 pg_val, pg_changed, lpd, pad8;    /* Radio Setting -> 15 Band Scope page; D023: lpd = Low Power Disp on */
+  u8 pg_val, pg_changed, lpd, lpd_skip; /* Radio Setting -> 15 Band Scope page; D023: lpd = Low Power Disp on, lpd_skip = PTT event in flight */
   u32 pg_parent, pg_hwin, pg_ctx;
   /* D003: side-key PTT by VFO view + red TX panel */
   u8 pg_which, ptt_on, ptt_key, ptt_vfo;  /* page shown (0 Band Scope, 1 Side Key PTT); feature on; side keys held as PTT (bit0 SK1, bit1 SK2); VFO */
@@ -958,14 +958,23 @@ u32 lpd_module(u32 ctx,u32 parent,u32 ev,u32 a3){ (void)a3; return pg_module(ctx
    Keys and the knob turn it on from the input event handler (event type 1, 0x3606e), before the key is
    dispatched; the PTT is a key there too (raw code 0xc), and so is a side key used as PTT (0x14/0x15,
    see side_pass).  lpd_key_glue replaces 0x3606e: with Low Power Disp on, those PTT events skip the
-   turn-on (the key itself is still handled); every other key and the knob still wake the display. */
+   turn-on (the key itself is still handled); every other key and the knob still wake the display.
+   Radio test: the PTT arrives as raw code 0x12 (the one key Key Lock Mode 2 lets through, debounced by
+   the key task at 0x302a0).  The handler turns the light on for it unconditionally at 0x36032..0x36042,
+   then clears the code to 0 (0x36060) before 0x3606e.  lpd_k12_glue replaces 0x36032: with Low Power
+   Disp on it skips that turn-on and sets lpd_skip, so 0x3606e skips its turn-on for the same event. */
+int lpd_ptt12(void){
+  if (S->magic!=SMAGIC || !S->lpd) return 0;
+  S->lpd_skip=1; return 1;
+}
 int lpd_block(const u8 *r){
   return S->magic==SMAGIC && S->lpd && (u8)(r[0xd]-1)<4;
 }
 u32 side_pass(u8 *raw,u8 *r);
 int lpd_key_block(u8 *r,u8 *msg){
   if (S->magic!=SMAGIC || !S->lpd) return 0;
-  return msg[1]==0xc || side_pass(msg,r);       /* main PTT, or a side key down/held as PTT */
+  if (S->lpd_skip){ S->lpd_skip=0; return 1; }  /* PTT (0x12) whose code 0x36060 cleared */
+  return msg[1]==0xc || msg[1]==0x12 || side_pass(msg,r);   /* PTT, or a side key down/held as PTT */
 }
 /* for tools/verify_lowpower.py: addresses of S->lpd and S->magic, the magic value, then the S fields its
    scope-pause test sets (hw_scope, home, scope_center, quiet, scope_off, mdue) */
