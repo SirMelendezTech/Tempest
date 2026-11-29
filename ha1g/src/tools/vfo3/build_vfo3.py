@@ -119,6 +119,10 @@ assert done == 39
 patch(0x16c78, bytes.fromhex('e87888b1'), asm('nop; nop', 0x16c78))
 # 3) 0x408 refresh: (cmp r2,#1; beq; cmp r2,#2; bne exit) -> (subs r0,r2,#1; cmp r0,#2; bhi exit; nop)
 patch(0x1482e, bytes.fromhex('012a01d0022af9d1'), asm('subs r0, r2, #1; cmp r0, #2; bhi 0x1482a; nop', 0x1482e))
+# 1c) P002: VFO C audio in frequency mode.  The factory record for VFO C has an audio-processing bit (record byte
+# 0x1e bit 5) set that stock never used, because stock never showed VFO C.  The only place that reads it is 0x105d2
+# (ldrb r1,[r0,#0x1e]; lsrs r2,r1,#5 -> RF setup 0xACF8).  Read it as 0 so VFO C sounds like A and B.  No EEPROM write.
+patch(0x105d4, bytes.fromhex('4a09'), bytes.fromhex('0022'))   # lsrs r2,r1,#5 -> movs r2,#0
 # D018/D019: frequency display 4 decimal places instead of 5.  The panel code has SEVEN
 # copies of the formatter that builds "%03d.%05d" from (MHz, remainder/10), remainder = freq -
 # MHz*1e6 (sub-MHz Hz), one per layout/mode.  Six share the format string at 0x18898, one uses
@@ -132,7 +136,7 @@ patch(0x1889f, b'5', b'4')                                     # 0x18898 "%03d.%
 patch(0x1ab32, bytes.fromhex('0a21'), bytes.fromhex('6421'))   # movs r1,#0xa -> #0x64 (0x1abec formatter)
 patch(0x1abf3, b'5', b'4')                                     # 0x1abec "%03d.%05d" -> "%03d.%04d"
 # version suffix QRP13 -> revision scheme Dnnn test builds, Pnnn production builds (D001 = 2026-11-24 baseline, was Q3V12)
-REV = 'P001'
+REV = 'P002'
 i = d.find(b'V%d.%d.%d.%03dQRP13\0'); assert i > 0 and len(REV) <= 5
 d[i:i+20] = (b'V%d.%d.%d.%03d' + REV.encode()).ljust(20, b'\0')
 END = B + len(d)

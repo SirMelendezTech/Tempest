@@ -29,7 +29,7 @@ v3=[(s,n) for s,n in sites if any(s<=e<s+n for e in VFO3) or T3<=s<T3E or s>=CAV
 if v3: print('   3-VFO build sites (checked by tools/vfo3):',[hex(s) for s,n in v3])
 code_sites=[(s,n) for s,n in sites if not (T2<=s<T2E) and (s,n) not in v3]
 NEW9=(0x14860,0x1930e,0x192fe,0x15920,0x15944,0x159ea,0x159fa,0x15a84,0x15aa2,0x1d31c,0x1d3d0,0x1d55c,0x368c0,0x36796,0x383ce,0x1c518,0x1c53c,0x1c5e0,0x1c5f0,0x1c678,0x1c696,0x1c6c6,0x1c6ce,0x36794,0x368f6,0x1b572,0x1b59e,0x14fe2,0x45c40,0x364b8,0x38482,0x38498)   # P001 Mmi queue receive (dark-screen wake) + PTT handler sites, D003, D006 key-lock sites, D008 3-VFO create, D020 palette
-NEW9+=(0x184ae,0x1889f,0x1899a,0x18ac8,0x18b88,0x18c8a,0x19108,0x1ab32,0x1abf3,0x15190,0x2baba,0x2bade,0x2bb34,0x38064)   # P001 2-VFO always A/B (build_vfo3), D018/D019 4-decimal freq (build_vfo3), D010+ logo (build_logo)
+NEW9+=(0x184ae,0x1889f,0x1899a,0x18ac8,0x18b88,0x18c8a,0x19108,0x1ab32,0x1abf3,0x15190,0x2baba,0x2bade,0x2bb34,0x38064,0x105d4)   # P001 2-VFO always A/B (build_vfo3), D018/D019 4-decimal freq (build_vfo3), D010+ logo (build_logo)
 OLD=(0x101e6,0xad52,0xb3f8,0x14aec,0x38830,0x38a3c,0x3b852,0xfdb8,0x1001e,0xfc88,0x39aa8,0x15e8d)
 print('   code sites:',[hex(s) for s,n in code_sites])
 check('only the 11 scope patch sites + version string + the 13 build-9 sites (green panel, Radio Setting item 15, Key Function Select, side key) + D003 PTT + Key Function item 4 + D006 key-lock + D008 3-VFO create sites changed outside the two-VFO dialog template',
@@ -740,4 +740,6 @@ check('  main PTT: stock lights it itself, not us',pdcall(1,key=0x12)==1 and lit
 check('  SK1 normal function (not PTT): stock behaviour (first press only wakes the screen)',(mu.mem_write(SETB+0x1c,b'\0'),pdcall(1,key=0x14))[1]==1 and lit==[])
 mu.mem_write(SETB+0x1c,b'\0'); mu.mem_write(RADIO+8,b'\0')
 check('  queue timeout: nothing to process',pdcall(0)==0)
+print('--- P002: VFO C record bit 0x1e.5 is ignored ---')
+_o=0x105d4-B; check('P002: 0x105d4 movs r2,#0 (record bit 0x1e.5 never reaches the RF setup)',img[_o:_o+2]==bytes.fromhex('0022'))
 print(); print('RESULT:','ALL CHECKS PASS' if ok else 'FAILURES PRESENT'); sys.exit(0 if ok else 1)
