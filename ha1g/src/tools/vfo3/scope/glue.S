@@ -133,21 +133,21 @@ mon_tone_glue:
   bx ip
   .ltorg
 
-@ ---- Radio Setting list with a 15th item (Band Scope) ----
+@ ---- Radio Setting list with a 15th item (Band Scope), D020 16th (Theme), D023 17th (Low Power Disp) ----
 @ 0x15920 (list fill loop set-up: ldr.w r8,=0x1fff96a0; add.w r8,#0xc; add.w sb,r8,#0x38)
   .global rs_fill_glue
   .thumb_func
 rs_fill_glue:
   bl rs_tables
-  ldr r8, =0x2001B800
-  ldr sb, =0x2001B840
+  ldr r8, =0x2001B600     @ D023: RS_NAMES (scope.c)
+  ldr sb, =0x2001B650     @ D023: RS_ENT
   ldr ip, =0x1592d
   bx ip
 @ 0x159ea in the Radio Setting key handler (add.w r8,r5,#0x44 = entry table; then cmp r0,#0)
   .global rs_key_glue
   .thumb_func
 rs_key_glue:
-  ldr r8, =0x2001B840
+  ldr r8, =0x2001B650     @ D023: RS_ENT
   cmp r0, #0
   ldr ip, =0x159f1
   bx ip
@@ -266,5 +266,25 @@ kd_glue:
   cmp r0, #0
   bne 3b
   ldr ip, =0x3690d        @ stock skip
+  bx ip
+  .ltorg
+
+@ ---- D023: Low Power Disp ----
+@ 0x3635a in the backlight tick, [BL_RX] path (stock: ldrb r0,[r4,#8]; lsls r0,r0,#0x18; bmi 0x363c2),
+@ r4 = radio.  r0-r3, ip and lr are dead here: 0x36360 and 0x363c2 both reload what they use.
+@ lpd_block(radio) != 0 -> skip the turn-on, keep the timeout reload (0x363c2); else the stock test.
+  .global lpd_bl_glue
+  .thumb_func
+lpd_bl_glue:
+  mov r0, r4
+  bl lpd_block
+  cbnz r0, 1f
+  ldrb r0, [r4, #8]
+  lsls r0, r0, #0x18
+  bmi 1f
+  ldr ip, =0x36361        @ light off: stock turn-on
+  bx ip
+1:
+  ldr ip, =0x363c3        @ light on, or Low Power Disp on TX/RX: timeout reload only
   bx ip
   .ltorg
