@@ -28,6 +28,7 @@ The maintainer of each radio updates that radio's column when they ship a releas
 | Taller waterfall with the tuned frequency beside the marker frequency | v1.1.0 | planned | planned |
 | VFO cards below the S-meter row in every view, no side borders | v1.1.0 | planned | planned |
 | Option to hide the Menu/Exit soft-key bar | v1.1.0 | planned | planned |
+| Low Power Disp: display stays off on RX/TX, keys and knob wake it | D056 (test) | planned | planned |
 
 ## VFOs and keys
 

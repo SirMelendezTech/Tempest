@@ -14,7 +14,7 @@ from the manufacturer**. This repository contains no manufacturer firmware.
 
 | Radio | Current release | Flasher | Guide | Video |
 |---|---|---|---|---|
-| Retevis / Ailunce HA1G | HA1G v1.1.0 (build P003) | [Open the flasher](https://tempitor.github.io/Tempest/ha1g/) | [HA1G guide](https://github.com/Tempitor/Tempest/blob/main/ha1g/README.md) | [Watch on YouTube](https://youtu.be/S8D3sTKIlws) |
+| Retevis / Ailunce HA1G | HA1G v1.1.0 + Low Power Disp (test build D056) | [Open the flasher](https://tempitor.github.io/Tempest/ha1g/) | [HA1G guide](https://github.com/Tempitor/Tempest/blob/main/ha1g/README.md) | [Watch on YouTube](https://youtu.be/S8D3sTKIlws) |
 | Retevis / Ailunce HA1UV | HA1UV v1.1.0 (build P003U) | [Open the flasher](https://tempitor.github.io/Tempest/flasher/) | | |
 | Retevis / Ailunce HA2 | Coming soon (Dec. 2026) | | | |
 

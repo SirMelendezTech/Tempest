@@ -143,7 +143,7 @@ mon_tone_glue:
   bx ip
   .ltorg
 
-@ ---- Radio Setting list with a 15th item (Band Scope) ----
+@ ---- Radio Setting list with a 15th item (Band Scope), D020 16th (Theme), D056 17th (Low Power Disp) ----
 @ 0x15920 (list fill loop set-up: ldr.w r8,=0x1fff96a0; add.w r8,#0xc; add.w sb,r8,#0x38)
   .global rs_fill_glue
   .thumb_func
@@ -359,5 +359,65 @@ dlgc_glue:
   pop {r1, r2, r3, lr}
   push.w {r3, r4, r5, r6, r7, r8, r9, lr}
   ldr ip, =0x40c75
+  bx ip
+  .ltorg
+
+@ ---- D056: Low Power Disp ----
+@ 0x3635a in the backlight tick, [BL_RX] path (stock: ldrb r0,[r4,#8]; lsls r0,r0,#0x18; bmi 0x363c2),
+@ r4 = radio, sb as on the idle path (both branch from 0x362fc).  r0-r3, ip and lr are dead here:
+@ 0x362fe, 0x36360 and 0x363c2 all reload what they use.
+@ lpd_block(radio) != 0 -> idle path 0x362fe (timeout runs, no turn-on, no reload); else the stock test.
+  .global lpd_bl_glue
+  .thumb_func
+lpd_bl_glue:
+  mov r0, r4
+  bl lpd_block
+  cbnz r0, 2f
+  ldrb r0, [r4, #8]
+  lsls r0, r0, #0x18
+  bmi 1f
+  ldr ip, =0x36361        @ light off: stock turn-on
+  bx ip
+1:
+  ldr ip, =0x363c3        @ light on: stock timeout reload
+  bx ip
+2:
+  ldr ip, =0x362ff        @ Low Power Disp on TX/RX: idle path, the timeout keeps running
+  bx ip
+  .ltorg
+@ 0x3606e in the input event handler, key/knob event (stock: ldrb r0,[r4,#8]; lsls r0,r0,#0x18; bmi 0x360a8),
+@ r4 = radio, event message at sp+0x10 ([1] key code, [4] event).  r0-r3, ip and lr are dead here.
+@ lpd_key_block(radio,msg) != 0 -> 0x360a8 (handle the key, no turn-on); else the stock test.
+  .global lpd_key_glue
+  .thumb_func
+lpd_key_glue:
+  mov r0, r4
+  add r1, sp, #0x10
+  bl lpd_key_block
+  cbnz r0, 1f
+  ldrb r0, [r4, #8]
+  lsls r0, r0, #0x18
+  bmi 1f
+  ldr ip, =0x36075        @ light off: stock turn-on
+  bx ip
+1:
+  ldr ip, =0x360a9        @ light on, or Low Power Disp PTT: key handling only
+  bx ip
+  .ltorg
+@ 0x36032 in the input event handler, key code 0x12 (PTT) path (stock: ldr r0,[r4,#0x28];
+@ ldrb.w r0,[r0,#0x55]; lsrs r1,r0,#4; ... blx bkCtrl at 0x36042; then bl 0x151c6 at 0x36044),
+@ r4 = radio.  r1-r3, ip and lr are dead here (0x36038/0x3603e set r1/r2, 0x36044 is a call).
+@ lpd_ptt12() != 0 -> skip the turn-on (0x36044); else redo the two stock loads and continue at 0x36038.
+  .global lpd_k12_glue
+  .thumb_func
+lpd_k12_glue:
+  bl lpd_ptt12
+  cbnz r0, 1f
+  ldr r0, [r4, #0x28]
+  ldrb.w r0, [r0, #0x55]
+  ldr ip, =0x36039
+  bx ip
+1:
+  ldr ip, =0x36045
   bx ip
   .ltorg

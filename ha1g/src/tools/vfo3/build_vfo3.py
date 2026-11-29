@@ -145,12 +145,12 @@ patch(0x16ff4, bytes.fromhex('0220'), bytes.fromhex('0320'))   # movs r0,#2 -> #
 patch(0x16ffc, bytes.fromhex('491e'), asm('nop', 0x16ffc))      # subs r1,r1,#1 -> nop
 patch(0x17296, bytes.fromhex('5b1c'), asm('nop', 0x17296))      # adds r3,r3,#1 -> nop
 # version suffix QRP13 -> revision scheme Dnnn test builds, Pnnn production builds (D001 = 2026-11-24 baseline, was Q3V12)
-REV = 'P003'
+REV = 'D056'
 i = d.find(b'V%d.%d.%d.%03dQRP13\0'); assert i > 0 and len(REV) <= 5
 # D055: the FW Ver line shows the public release name exactly as on GitHub ("Tempest v1.1.0"); test builds show
 #     "Tempest Dnnn".  The slot held the sprintf format; with no % in it the stock version numbers are ignored.
 #     Set SEMVER for a production build (Pnnn); leave it empty for test builds.
-SEMVER = 'v1.1.0'
+SEMVER = ''
 assert bool(SEMVER) == REV.startswith('P') and (not SEMVER or SEMVER.startswith('v'))
 FWVER = 'Tempest ' + (SEMVER or REV); assert len(FWVER) < 20
 d[i:i+20] = FWVER.encode().ljust(20, b'\0')
