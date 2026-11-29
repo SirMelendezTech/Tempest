@@ -90,9 +90,13 @@ typedef struct {
   u32 hw_wf; u32 wfhead;              /* D009: waterfall window, newest history row */
   u8 mk, mkhold, mklast, theme;       /* D010: marker bar; odd ticks holding a position (0=follows strongest). D015: mklast = strong peak seen last sweep (0xff none). D020: theme 0 Stock 1 Dark 2 Tactical */
   u32 pg_ov;                          /* D012: Band Scope / Side Key PTT list overlay window (repainted on selection change) */
+  /* P001 (from D025/D027): TX on a VFO that is not the selected one */
+  u8 zfix, zpad1; u16 z140;           /* shared buffers saved (restore on PTT release); radio[0x140] (record index last loaded) */
+  u8 zlist[0x90];                     /* radio[0x13c] buffer: zone list (header 0x10 + 64 channel numbers) */
+  u8 zrec[0x28];                      /* radio[0x144] buffer: 37-byte channel / VFO record */
 } st_t;
 #define S ((st_t*)0x2001B000)
-#define SMAGIC 0x53430016u   /* D005: changed per build so a flash without a power cycle starts clean */
+#define SMAGIC 0x50430001u   /* D005: changed per build so a flash without a power cycle starts clean */
 
 static void st_init(void){
   if (S->magic == SMAGIC) return;
@@ -1042,8 +1046,68 @@ __attribute__((minsize)) u32 side_pass(u8 *raw,u8 *r){
   u8 slot=side_slot(raw[1]); if (!slot) return 0;
   return *(u32*)(raw+4)==1? side_would(slot,r) : (S->ptt_key&slot);
 }
-/* 0x383ce in the PTT handler: code 0xc main PTT / 0xd Prog PTT, cur = selected VFO id -> VFO to key */
-__attribute__((minsize)) u32 ptt_target(u32 code,u32 cur){
+/* D025: TX on a VFO that is not the selected one.  The stock PTT handler was written for TX on the
+   selected VFO: its set-up after TX uses buffers that belong to the selected VFO, and in frequency mode it
+   even works on the selected VFO by id.  Per VFO v (6-byte stride): +0xa2 zone, +0xb0 position in the zone,
+   +0xb2 channel number, +0xb4 mode (0 channel, 2 frequency).  Shared: radio[0x13c] = zone list of the
+   selected VFO (0x90 bytes, 0x31ffa loads a zone), radio[0x144] = 37-byte record buffer, radio[0x140] =
+   index of the last record loaded.
+   - channel mode: a non-selected VFO's +0xb2 can come from the wrong zone list, and the handler then loads
+     v's zone into the shared list and leaves it there.  zone_pre() loads v's own zone and re-resolves its
+     channel BEFORE the TX set-up (the same two stock calls the handler makes after it, 0x3ae90 / 0x3aed2).
+   - frequency mode: the handler calls module 6 case 4 (0x38482), which loads the SELECTED VFO's record and
+     re-resolves the selected VFO at position <its id> - a selected VFO in channel mode jumps to the first
+     channel of its zone (GMRS-01) and v's TX set-up never happens.  fm_post() runs the same steps for v.
+   Both: the three shared buffers are saved first and put back when the handler exits (0x38498, ptt_exit),
+   so the selected VFO's display and state never change.  The selection never changes. */
+#define ZONE_LOAD FN(0x31ffa,u32(*)(u8*,u32,u32))                   /* (radio, list, zone) */
+#define CH_LOAD   FN(0x31f0a,u32(*)(u8*,u32,u32,u32,u32,u32))       /* (radio, list, 0, 1, vfo, position) */
+#define REC_LOAD  FN(0x3140c,u32(*)(u32,u32,u32,u32,u32))           /* (type 2 = VFO, index, 0, 0x25 bytes, out) */
+#define POST      FN(0x157ba,u32(*)(u32,u32,u32,u32,u32,u32))       /* (ctx, module, arg, case, a, b) */
+static void bcopy_(u8 *d,const u8 *s,u32 n){ for (u32 i=0;i<n;i++) d[i]=s[i]; }
+__attribute__((minsize)) static void zone_pre(u8 *r,u32 v,u32 cur){
+  if (!r || v>2 || cur>2 || v==cur) return;
+  u8 *list=*(u8**)(r+0x13c), *rec=*(u8**)(r+0x144); if (!list || !rec) return;
+  if (!S->zfix){                                          /* D027: already saved (a second key while TX) -> keep the first copy */
+    bcopy_(S->zlist,list,0x90); bcopy_(S->zrec,rec,0x28); S->z140=*(u16*)(r+0x140);
+    S->zfix=1;
+  }
+  u8 *p=r+6*v; if (p[0xb4]!=0) return;                   /* frequency mode: fm_post() does v's set-up */
+  ZONE_LOAD(r,(u32)list,*(u16*)(p+0xa2));
+  CH_LOAD(r,(u32)list,0,1,v,*(u16*)(p+0xb0));
+}
+/* 0x38482: the handler's frequency-mode set-up call POST(ctx, 6, 0, 4, 0, 0) */
+__attribute__((minsize)) u32 fm_post(u32 ctx,u32 m,u32 a,u32 c,u32 s0,u32 s1){
+  st_init();
+  u8 *r=*(u8**)(ctx+4);
+  if (m!=6 || c!=4 || !r || !S->txset) return POST(ctx,m,a,c,s0,s1);
+  /* D028: stock module 6 case 4 uses the VFO's id as its position in the VFO list, but that list is in panel
+     order: with the B/C pair shown (VFOLIST 1,2) id 1 = B reads entry 1 = C, so every PTT keyed the VFO below.
+     Same for every PTT (also TX on the selected VFO): position = v's panel slot. */
+  u32 v=S->txvfo&3, pos=v; u8 *list=*(u8**)(r+0x13c), *rec=*(u8**)(r+0x144);
+  if (!list || !rec) return POST(ctx,m,a,c,s0,s1);
+  { u8 n=VFOLIST[0]; if (n>3) n=3; for (u8 i=0;i<n;i++) if ((VFOLIST[3+i]&3)==v){ pos=i; break; } }
+  REC_LOAD(2,v,0,0x25,(u32)rec);                        /* module 6 entry, for v instead of the selected VFO */
+  if (POST(ctx,3,(u32)list,2,v,pos)!=0xffffffffu)        /* module 6 case 4 (0x3a672), for v at its panel slot */
+    POST(ctx,3,0,4,v,list[0x10+2*pos]|(list[0x11+2*pos]<<8));
+  return 0;
+}
+/* 0x38498, the PTT handler's common exit; ctx = handler arg (radio = ctx+4) */
+/* D027: not on the key-down that started TX: the radio keeps using the shared buffers while it transmits,
+   so they are put back on the PTT release (or right away when TX was refused: radio[9] bit 1 cleared at
+   0x3840e).  Putting them back at TX start made the side key transmit on the previous PTT press's VFO. */
+__attribute__((minsize)) void ptt_exit(u32 ctx){
+  st_init();
+  if (!S->zfix) return;
+  u8 *r=*(u8**)(ctx+4); if (!r) return;
+  if (*(u8*)(ctx+0xd)==1 && (r[9]&2)) return;           /* TX running on v: keep v's buffers until release */
+  S->zfix=0;
+  u8 *list=*(u8**)(r+0x13c), *rec=*(u8**)(r+0x144); if (!list || !rec) return;
+  bcopy_(list,S->zlist,0x90); bcopy_(rec,S->zrec,0x28); *(u16*)(r+0x140)=S->z140;
+}
+/* 0x383ce in the PTT handler: code 0xc main PTT / 0xd Prog PTT, cur = selected VFO id -> VFO to key
+   D025: r = radio; a VFO other than the selected one gets its own zone resolved first (zone_pre) */
+__attribute__((minsize)) u32 ptt_target(u32 code,u32 cur,u8 *r){
   st_init();
   u32 v=cur;
   if (code==0xd){
@@ -1051,6 +1115,34 @@ __attribute__((minsize)) u32 ptt_target(u32 code,u32 cur){
     else { u32 n=PTT_COUNT(); if (n>1){ v=cur+1; if (v>=n) v=0; } }   /* stock Prog PTT: next VFO */
   } else if (code==0xc && S->ptt_on && S->layout>=2 && VFOLIST[0]>=2) v=VFOLIST[3]&3;
   S->ptt_mine=0;
-  if (code==0xc || code==0xd){ S->txvfo=(u8)v; S->txset=1; S->txidle=0; }
+  if (code==0xc || code==0xd){ S->txvfo=(u8)v; S->txset=1; S->txidle=0; zone_pre(r,v,cur); }
   return v;
+}
+
+/* ---------------- P001 (from D025): side-key PTT with the screen dark ---------------------------------
+   The Mmi task reads raw key messages from its queue (0x364b8: xQueueReceive(q, sp+0x10, 10 ticks)); wake_glue
+   does that receive and calls wake_filter() first. */
+__attribute__((minsize)) static int pd_is_ptt(u8 key,u8 *r){
+  if (key==0x12) return 1;                                   /* main PTT */
+  u8 slot=side_slot(key); if (!slot || !r) return 0;
+  if (side_would(slot,r)) return 1;                          /* D003 Side Key PTT */
+  u8 *st=*(u8**)(r+0x28);                                    /* stock Prog PTT: translator 0x3689a keys TX on the down */
+  return st && st[key==0x14? 0x1c : 0x1e]==0x1f;
+}
+/* D025: with the backlight off (radio[8] bit 7 clear) the Mmi key path (0x3606e) uses a key's down only to
+   light the screen and drops it (0x36096); the main PTT is exempt because 0x36032 turns the light on first
+   ([radio+0x8c] vtable +0x14 = 0xe52c(radio, level), level = settings[0x55]>>4).  A side key about to key TX
+   gets the same treatment. */
+__attribute__((minsize)) static void pd_light(u8 key,u8 *r){
+  if (key==0x12 || !r || (r[8]&0x80)) return;
+  u8 *st=*(u8**)(r+0x28); u32 vt=*(u32*)(r+0x8c); if (!st || !vt) return;
+  u32 fn=*(u32*)(vt+0x14); if (!fn) return;
+  ((void(*)(u8*,u32))fn)(r,(u32)(st[0x55]>>4));
+}
+/* raw = Mmi queue buffer, got = xQueueReceive result, r = radio; returns 1 = process raw, 0 = nothing to do */
+__attribute__((minsize)) u32 wake_filter(u8 *raw,u32 got,u8 *r){
+  if (got!=1) return 0;
+  st_init(); span_load();
+  if (raw[0]==1 && *(u32*)(raw+4)==1 && raw[1]!=0x12 && pd_is_ptt(raw[1],r)) pd_light(raw[1],r);
+  return 1;
 }

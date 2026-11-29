@@ -14,7 +14,7 @@ from the manufacturer**. This repository contains no manufacturer firmware.
 
 | Radio | Current release | Flasher | Guide | Video |
 |---|---|---|---|---|
-| Retevis / Ailunce HA1G | HA1G v1.0.1 (build D022) | [Open the flasher](https://tempitor.github.io/Tempest/ha1g/) | [HA1G guide](https://github.com/Tempitor/Tempest/blob/main/ha1g/README.md) | [Watch on YouTube](https://youtu.be/S8D3sTKIlws) |
+| Retevis / Ailunce HA1G | HA1G v1.0.2 (build P001) | [Open the flasher](https://tempitor.github.io/Tempest/ha1g/) | [HA1G guide](https://github.com/Tempitor/Tempest/blob/main/ha1g/README.md) | [Watch on YouTube](https://youtu.be/S8D3sTKIlws) |
 | Retevis / Ailunce HA1UV | Coming soon (Dec. 2026). [Early access for patrons](https://www.patreon.com/Tempest5978/posts/tempest-for-176574356) | | | |
 | Retevis / Ailunce HA2 | Coming soon (Dec. 2026) | | | |
 
@@ -23,7 +23,7 @@ You need Chrome or Edge on a computer (Web Serial) and the radio's programming c
 **Versions.** Each radio has its own release line, tagged like `ha1g-v1.0.0`: the major number
 changes with a new stock base firmware or a breaking change, the minor number with new features,
 and the patch number with fixes only. The radio's Radio Information screen shows the build
-number (for example `D020`), and each release says which build it contains.
+number (for example `P001`), and each release says which build it contains.
 
 ## Features (HA1G)
 

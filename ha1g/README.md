@@ -10,7 +10,7 @@ This repository contains no proprietary firmware, you supply the firmware for yo
 checks that it is the exact stock file, adds the mod to it on your computer, checks the result,
 and flashes it to your radio. Nothing is uploaded anywhere.
 
-Current release: **Tempest HA1G v1.0.1** (build D022). After flashing, Menu → Radio Information shows `V1.1.14.002D022`.
+Current release: **Tempest HA1G v1.0.2** (build P001). After flashing, Menu → Radio Information shows `V1.1.14.002P001`.
 Your channels and settings are kept, and CHIRP and the Retevis CPS still recognize the radio.
 
 ## What you need
@@ -28,7 +28,7 @@ Your channels and settings are kept, and CHIRP and the Retevis CPS still recogni
 1. Back up your codeplug with CHIRP or the Retevis CPS.
 2. Open the flasher link above.
 3. Choose the stock `.bin` (V1.01.14.002 from the [Ailunce HA1G software page](https://www.ailunce.com/supports-ha1g-software)). You should see two green ticks:
-   stock file confirmed, and patched file matches D022.
+   stock file confirmed, and patched file matches P001.
 4. Click **Select COM port** and choose the cable.
 5. Turn the radio off. Hold **PTT + SK1** while turning it on (update mode).
 6. Click **Flash** and wait for "done" (about a minute).
@@ -74,7 +74,7 @@ and the VFO cards grow to fill the screen while the scope is off. A Tempest logo
 
 **Three VFOs.** Band C is now available.
 - `*` selects the next VFO (A → B → C).
-- `#` switches the display between single, dual and triple VFO.
+- `#` switches the display between single, dual and triple VFO. The dual view always shows A and B.
 - Band C appears in Menu → Band Setting.
 - In the dual and triple views, the receiving VFO's panel turns green and the transmitting VFO's panel turns red.
 
@@ -82,7 +82,8 @@ and the VFO cards grow to fill the screen while the scope is off. A Tempest logo
 - Single view: nothing changes. PTT transmits on the selected VFO, and the side keys keep their functions.
 - Dual view: PTT transmits on the top VFO and SK1 on the bottom one. SK2 keeps its functions.
 - Triple view: PTT transmits on the top VFO, SK1 on the middle one and SK2 on the bottom one.
-- A side key used as PTT transmits as soon as you press it, without changing the selected VFO.
+- A side key used as PTT transmits as soon as you press it, without changing the selected VFO, in channel and frequency mode.
+- It also works with the screen dark: the first press transmits and turns the screen on.
 - Releasing a side key always ends TX. With the keypad locked, side keys still transmit, like the main PTT.
 
 ## Fixes

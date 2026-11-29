@@ -33,6 +33,7 @@ The maintainer of each radio updates that radio's column when they ship a releas
 | Single, dual and triple VFO views | v1.0.0 | planned | planned |
 | Receiving panel green, transmitting panel red | v1.0.0 | planned | planned |
 | Side Key PTT on the other VFOs | v1.0.0 | planned | planned |
+| Side Key PTT works with the screen dark | v1.0.2 | planned | planned |
 | Band Scope key function | v1.0.0 | planned | planned |
 
 ## Fixes to stock behaviour

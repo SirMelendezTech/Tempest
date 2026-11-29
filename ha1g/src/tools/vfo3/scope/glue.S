@@ -203,6 +203,7 @@ side_glue:
 ptt_glue:
   mov r0, r5
   mov r1, r6
+  mov r2, r4              @ P001: radio
   bl ptt_target
   mov r6, r0
   ldr ip, =0x383dd        @ TX on VFO r6 (skips the stock debug printf)
@@ -266,5 +267,40 @@ kd_glue:
   cmp r0, #0
   bne 3b
   ldr ip, =0x3690d        @ stock skip
+  bx ip
+  .ltorg
+
+@ ---- D025: PTT handler common exit ----
+@ 0x38498 (stock: mov r0,r7; b 0x38350 = pop): r8 = handler ctx, r7 = return value
+  .global ptt_exit_glue
+  .thumb_func
+ptt_exit_glue:
+  mov r0, r8
+  bl ptt_exit
+  mov r0, r7
+  ldr ip, =0x38351
+  bx ip
+  .ltorg
+
+@ ---- P001: side-key PTT with the screen dark ----
+@ 0x364b8 in the Mmi task loop (stock: movs r2,#0xa; add r1,sp,#0x10; ldr r0,[r6,#0x10]; bl xQueueReceive;
+@ cmp r0,#1; bne.w 0x3625e (idle); b 0x35fce (message)); r4 = radio, r6 = task state
+  .global wake_glue
+  .thumb_func
+wake_glue:
+  movs r2, #0xa
+  add r1, sp, #0x10
+  ldr r0, [r6, #0x10]
+  ldr ip, =0x115bf
+  blx ip
+  mov r1, r0
+  add r0, sp, #0x10
+  mov r2, r4
+  bl wake_filter
+  cbz r0, 1f
+  ldr ip, =0x35fcf        @ handle the message in sp+0x10
+  bx ip
+1:
+  ldr ip, =0x3625f        @ idle path, as after a queue timeout
   bx ip
   .ltorg
