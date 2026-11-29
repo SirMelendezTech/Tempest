@@ -26,7 +26,7 @@ RADIO=0x20020000; SETTINGS=0x20021000; SP=0x2002f000; RET=0x11110
 OFF_FLAG,OFF_EVT,OFF_RF,OFF_22,OFF_BK=0x08,0x0d,0x1b,0x22,0x158
 BRIGHT=0xA0                      # settings+0x55: brightness 10 in the high nibble
 RELOAD=300                       # what the stubbed bkTime reload (0x35cf4) returns
-TICK=(0x362e8,0x363e2); KEY=(0x3606e,0x36096)
+TICK=(0x362e8,(0x363e2,)); KEY=(0x3606e,(0x36096,0x360a8))   # start, stop addresses (0x360a8 = key handled, no turn-on)
 
 def emu(img):
     mu=Uc(UC_ARCH_ARM,UC_MODE_THUMB)
@@ -34,7 +34,7 @@ def emu(img):
     mu.mem_map(0x1fff0000,0x40000)
     return mu
 
-def run(img,span,light,evt=0,rf=0,f22=0,bk=0,setup=None):
+def run(img,span,light,evt=0,rf=0,f22=0,bk=0,key=None,setup=None):
     """Run one pass of a code span; return (bkCtrl levels called, light after, bkTime after)."""
     mu=emu(img); calls=[]
     mu.mem_write(RADIO,bytes(0x200)); mu.mem_write(SETTINGS,bytes(0x100))
@@ -43,6 +43,8 @@ def run(img,span,light,evt=0,rf=0,f22=0,bk=0,setup=None):
     mu.mem_write(RADIO+OFF_22,bytes([f22])); mu.mem_write(RADIO+OFF_BK,struct.pack('<I',bk))
     mu.mem_write(RADIO+0x28,struct.pack('<I',SETTINGS)); mu.mem_write(SETTINGS+0x55,bytes([BRIGHT]))
     mu.mem_write(RADIO+0x8c,struct.pack('<I',0x59b58+0x98))   # stock vtable (set at 0xe926)
+    if key is not None:                                         # input event at sp+0x10: [0] type 1, [1] code, [4] event
+        mu.mem_write(SP+0x10,struct.pack('<BBHI',1,key[0],0,key[1]))
     if setup: setup(mu)
     def ret(uc,r0=None):
         if r0 is not None: uc.reg_write(UC_ARM_REG_R0,r0)
@@ -52,33 +54,39 @@ def run(img,span,light,evt=0,rf=0,f22=0,bk=0,setup=None):
         elif addr in (0x932c,0xc1ae,0xca88): ret(uc,0)               # printf, backlight hardware
         elif addr==0x35cf4: ret(uc,RELOAD)                           # bkTime reload
     hs=[mu.hook_add(UC_HOOK_CODE,hook,begin=a,end=a) for a in (0xe52c,0x932c,0xc1ae,0xca88,0x35cf4)]
+    hs+=[mu.hook_add(UC_HOOK_CODE,lambda uc,a,s,u: uc.emu_stop(),begin=e,end=e) for e in span[1][1:]]
     for r,v in ((UC_ARM_REG_R4,RADIO),(UC_ARM_REG_R7,1),(UC_ARM_REG_SB,0),(UC_ARM_REG_SP,SP),
                 (UC_ARM_REG_R6,0x2002e000),(UC_ARM_REG_R8,0x2002e100),(UC_ARM_REG_LR,RET|1)):
         mu.reg_write(r,v)
-    mu.emu_start(span[0]|1,span[1],count=5000)
+    mu.emu_start(span[0]|1,span[1][0],count=5000)
     pc=mu.reg_read(UC_ARM_REG_PC)
-    assert pc==span[1],f'emulation stopped at {pc:#x}, expected {span[1]:#x}'
+    assert pc in span[1],f'emulation stopped at {pc:#x}, expected one of {[hex(e) for e in span[1]]}'
     for h in hs: mu.hook_del(h)
     return calls, bool(mu.mem_read(RADIO+OFF_FLAG,1)[0]&0x80), struct.unpack('<I',mu.mem_read(RADIO+OFF_BK,4))[0]
 
-# name, span, kwargs, expected for stock (light on after?)
+# name, span, kwargs, light on after: stock, Low Power Disp on
 SCEN=[
- ('idle, light on, timeout ends',      TICK,dict(light=1,evt=0,bk=1),  False),
- ('idle, light off',                   TICK,dict(light=0,evt=0,bk=0),  False),
- ('TX  (sysEvent 1), light off',       TICK,dict(light=0,evt=1),       True),
- ('RX  (sysEvent 2), light off',       TICK,dict(light=0,evt=2),       True),
- ('RX  (sysEvent 3), light off',       TICK,dict(light=0,evt=3),       True),
- ('RX  (sysEvent 4), light off',       TICK,dict(light=0,evt=4),       True),
- ('other event (sysEvent 5), off',     TICK,dict(light=0,evt=5),       True),
- ('RX  (sysEvent 2), light on',        TICK,dict(light=1,evt=2),       True),
- ('key / knob event, light off',       KEY, dict(light=0),             True),
+ ('idle, light on, timeout ends',      TICK,dict(light=1,evt=0,bk=1),      False,False),
+ ('idle, light off',                   TICK,dict(light=0,evt=0,bk=0),      False,False),
+ ('TX  (sysEvent 1), light off',       TICK,dict(light=0,evt=1),           True, False),
+ ('RX  (sysEvent 2), light off',       TICK,dict(light=0,evt=2),           True, False),
+ ('RX  (sysEvent 3), light off',       TICK,dict(light=0,evt=3),           True, False),
+ ('RX  (sysEvent 4), light off',       TICK,dict(light=0,evt=4),           True, False),
+ ('other event (sysEvent 5), off',     TICK,dict(light=0,evt=5),           True, True),
+ ('RX  (sysEvent 2), light on',        TICK,dict(light=1,evt=2,bk=50),     True, True),
+ ('RX  light on, timeout ends',        TICK,dict(light=1,evt=2,bk=1),      True, False),
+ ('TX  light on, timeout ends',        TICK,dict(light=1,evt=1,bk=1),      True, False),
+ ('key (Up), light off',               KEY, dict(light=0,key=(0x07,1)),    True, True),
+ ('knob, light off',                   KEY, dict(light=0,key=(0x09,5)),    True, True),
+ ('PTT down (0xc), light off',         KEY, dict(light=0,key=(0x0c,1)),    True, False),
+ ('PTT release (0xc), light off',      KEY, dict(light=0,key=(0x0c,3)),    True, False),
+ ('PTT down (0xc), light on',          KEY, dict(light=1,key=(0x0c,1)),    True, True),
 ]
-RXTX=('TX','RX ')
 
 def report(img,label,setup=None):
     out=[]
     print(f'--- {label} ---')
-    for name,span,kw,_ in SCEN:
+    for name,span,kw,_,_ in SCEN:
         calls,light,bk=run(img,span,setup=setup,**kw)
         out.append(light)
         print(f'  {name:34} bkCtrl{calls!s:8} light={"ON " if light else "off"} bkTime={bk}')
@@ -90,7 +98,7 @@ def check(t,c):
 
 stock=open(sys.argv[1],'rb').read()
 s=report(stock,'stock')
-for (name,_,_,exp),got in zip(SCEN,s): check(f'stock: {name.strip()} -> light {"on" if exp else "off"}',got==exp)
+for (name,_,_,exp,_),got in zip(SCEN,s): check(f'stock: {name.strip()} -> light {"on" if exp else "off"}',got==exp)
 # rf states that the stock [BL_RX] path skips (it reloads the timeout but leaves the light alone)
 skip=[rf for rf in range(8) if not run(stock,TICK,light=0,evt=1,rf=rf)[1]]
 print(f'  stock [BL_RX] path leaves the light off for rf in {skip}')
@@ -106,8 +114,9 @@ if len(sys.argv)>2:
     off=report(mod,'mod, Low Power Disp = Off',lpd(0))
     on =report(mod,'mod, Low Power Disp = On', lpd(1))
     check('Low Power Disp = Off behaves exactly like stock',off==s)
-    for (name,_,_,exp),got in zip(SCEN,on):
-        want=False if name.startswith(RXTX) and 'light off' in name else exp
+    c,_,bk=run(mod,TICK,light=1,evt=2,bk=50,setup=lpd(1))
+    check('Low Power Disp = On: RX with the display lit does not reload the timeout (it keeps counting)',bk==50)
+    for (name,_,_,_,want),got in zip(SCEN,on):
         check(f'Low Power Disp = On: {name.strip()} -> light {"on" if want else "off"}',got==want)
 
     # ---- scope pause: one even-tick sweep on a quiet channel, count bk_setfreq calls ----

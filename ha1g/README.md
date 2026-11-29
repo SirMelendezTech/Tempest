@@ -70,10 +70,9 @@ the battery voltage and a red **TX** badge.
 The whole screen follows the theme, including the menus. It is saved across power-off, and Stock is the default.
 
 **Low Power Disp.** Menu → Radio Setting → **17 Low Power Disp**: Off or On (Off after install).
-With it On, the display stays off when the radio receives or transmits. The radio itself works as usual.
-- The display still turns off after the stock backlight timeout.
-- A key press or the knob turns it on.
-- If the display is already on when a call starts, it stays on until the call ends and the timeout passes.
+With it On, the display stays off when the radio receives or transmits, including when you press PTT. The radio itself works as usual.
+- A key press or the knob turns it on. PTT, and a side key used as Side Key PTT, do not.
+- The display turns off after the stock backlight timeout, also in the middle of a call.
 - While the display is off, the band scope and waterfall pause and the receiver stays on your channel. They resume when the display turns on.
 - It is saved across power-off. It is not the stock **Power Save** setting, which saves battery in a different way.
 

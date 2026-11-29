@@ -950,13 +950,22 @@ u32 lpd_module(u32 ctx,u32 parent,u32 ev,u32 a3){ (void)a3; return pg_module(ctx
 
 /* ---------------- D023: Low Power Disp (Radio Setting -> 17) ---------------------------------------
    Stock turns the backlight on from the backlight tick whenever sysEvent (radio+0x0d) is not idle
-   ([BL_RX] path at 0x3635a): TX sets sysEvent 1 (0x3bd34), RX 2/3/4 (0x3890e..0x389b0).  Keys and the
-   knob turn it on separately (input event type 1, 0x3606e) and are not touched.  lpd_bl_glue replaces
-   0x3635a: when Low Power Disp is on and sysEvent is TX/RX, it skips the turn-on and goes straight to
-   the timeout reload (0x363c2), so a display that is off stays off and one that is on still times out
-   normally.  Any other sysEvent wakes the display exactly as stock. */
+   ([BL_RX] path at 0x3635a): TX sets sysEvent 1 (0x3bd34), RX 2/3/4 (0x3890e..0x389b0), and it reloads
+   the timeout on every tick, so a lit display never times out during a call.  lpd_bl_glue replaces
+   0x3635a: when Low Power Disp is on and sysEvent is TX/RX, it takes the idle path instead (0x362fe):
+   no turn-on, no reload, so a dark display stays dark and a lit one times out during the call too.
+   Any other sysEvent wakes the display exactly as stock.
+   Keys and the knob turn it on from the input event handler (event type 1, 0x3606e), before the key is
+   dispatched; the PTT is a key there too (raw code 0xc), and so is a side key used as PTT (0x14/0x15,
+   see side_pass).  lpd_key_glue replaces 0x3606e: with Low Power Disp on, those PTT events skip the
+   turn-on (the key itself is still handled); every other key and the knob still wake the display. */
 int lpd_block(const u8 *r){
   return S->magic==SMAGIC && S->lpd && (u8)(r[0xd]-1)<4;
+}
+u32 side_pass(u8 *raw,u8 *r);
+int lpd_key_block(u8 *r,u8 *msg){
+  if (S->magic!=SMAGIC || !S->lpd) return 0;
+  return msg[1]==0xc || side_pass(msg,r);       /* main PTT, or a side key down/held as PTT */
 }
 /* for tools/verify_lowpower.py: addresses of S->lpd and S->magic, the magic value, then the S fields its
    scope-pause test sets (hw_scope, home, scope_center, quiet, scope_off, mdue) */
