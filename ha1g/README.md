@@ -115,6 +115,7 @@ and the VFO cards grow to fill the screen while the scope is off. A Tempest logo
 - **Boot picture:** uploading one with the CPS does nothing on this firmware (the CPS reports success). The radio shows the Tempest logo instead.
 - **CHIRP and the Band Scope key:** CHIRP doesn't know this key function and may reset that key to OFF when you upload settings. Set the key again on the radio afterwards.
 - With Power Save on, scope bars can read low or jumpy.
+- **Low Power Disp and Prog PTT:** a side key set to the stock **Prog PTT** function still turns the display on when you press it. Tempest's **Side Key PTT** does not.
 
 ## Source code
 
