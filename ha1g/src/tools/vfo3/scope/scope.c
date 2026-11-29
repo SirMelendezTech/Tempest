@@ -96,7 +96,7 @@ typedef struct {
   u8 zrec[0x28];                      /* radio[0x144] buffer: 37-byte channel / VFO record */
 } st_t;
 #define S ((st_t*)0x2001B000)
-#define SMAGIC 0x50430002u   /* D005: changed per build so a flash without a power cycle starts clean (D030: Low Power Disp) */
+#define SMAGIC 0x50430002u   /* D005: changed per build so a flash without a power cycle starts clean (P002, from D030: Low Power Disp) */
 
 static void st_init(void){
   if (S->magic == SMAGIC) return;
