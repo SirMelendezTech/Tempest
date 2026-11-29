@@ -16,6 +16,10 @@ You need Linux, macOS or WSL with:
 - Python 3.9 or newer, and `pip install keystone-engine pillow capstone unicorn`
 - clang, ld.lld and llvm-objcopy (LLVM 14 or newer; on Debian/Ubuntu `apt install clang lld llvm`)
 
+Different clang versions produce different bytes for the add-on. D023 was built with
+**Debian clang 19.1.7**, and its sha256 below only matches with that version. With another version
+the build still completes, but the final check fails, as it does for a changed build (see "Making changes" below). The web flasher is not affected: it carries the bytes of the tested D023 build.
+
 Then:
 
 ```sh
@@ -25,7 +29,7 @@ cd ha1g/src
 ```
 
 The script checks the stock file, builds each stage, and stops unless the result has the released
-sha256 `2048b495e06c8f9a04ce98e52b5e407d37febed36e0b67075a2c317cb67eb123`. With `--test` it also runs
+sha256 `20d7a9398a4fa4320ab89baae737a6cd399c60387381b055eb3f2c9ec0f9b8ee`. With `--test` it also runs
 the checks in `verify_*.py`, which execute the patched code in the Unicorn CPU emulator (about a minute).
 
 The built `.bin` contains Retevis firmware, so keep it to yourself; share the source or a patch instead.
