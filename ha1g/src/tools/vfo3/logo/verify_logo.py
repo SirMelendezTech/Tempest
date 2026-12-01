@@ -26,7 +26,7 @@ i = ins(0x15190); check(f'boot paint calls logo_draw at {ORG:#x} ({i.mnemonic} {
 check('picture erase 0x2bade and erase+write 0x2bb34 return at once', img[0x2bade-B:0x2bade-B+2] == b'\x70\x47' and img[0x2bb34-B:0x2bb34-B+2] == b'\x70\x47')
 check('picture packet write 0x2baba returns 1 without writing', img[0x2baba-B:0x2baba-B+4] == bytes.fromhex('01207047'))
 END = B + len(img); check(f'image ends {END:#x} <= 0x7E000', END <= 0x7E000)
-v = img.find(b'V%d.%d.%d.%03d'); check('version string ' + img[v:v+18].split(b'\0')[0].decode(), v > 0)
+v = img.find(b'FW Ver:\0') + 8; check('version string ' + img[v:v+20].split(b'\0')[0].decode(), v > 7 and img[v:v+8] == b'Tempest ')
 
 print('--- 2. emulated logo_draw ---')
 mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB); mu.mem_map(0, 0x80000); mu.mem_write(B, img); mu.mem_map(0x1fff8000, 0x38000)

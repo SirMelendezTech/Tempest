@@ -24,6 +24,10 @@ The maintainer of each radio updates that radio's column when they ship a releas
 | 4-decimal frequency display | v1.0.0 | planned | planned |
 | Themes: Stock, Dark, Tactical | v1.0.0 | planned | planned |
 | Tempest boot logo | v1.0.0 | planned | planned |
+| Live CTCSS/DCS tone tag on the receiving VFO, yellow when it is not the channel's RX tone | v1.1.0 | planned | planned |
+| Taller waterfall with the tuned frequency beside the marker frequency | v1.1.0 | planned | planned |
+| VFO cards below the S-meter row in every view, no side borders | v1.1.0 | planned | planned |
+| Option to hide the Menu/Exit soft-key bar | v1.1.0 | planned | planned |
 
 ## VFOs and keys
 
@@ -35,6 +39,8 @@ The maintainer of each radio updates that radio's column when they ship a releas
 | Side Key PTT on the other VFOs | v1.0.0 | planned | planned |
 | Side Key PTT works with the screen dark | v1.0.2 | planned | planned |
 | Band Scope key function | v1.0.0 | planned | planned |
+| PTT Delay (a brushed PTT does not transmit) | v1.1.0 | planned | planned |
+| VFO-A/B/C rows in the channel list | v1.1.0 | planned | planned |
 
 ## Fixes to stock behaviour
 

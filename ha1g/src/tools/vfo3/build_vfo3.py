@@ -11,7 +11,7 @@ make_cave_clang.sh, whose scope.c gives the 3-VFO view a full S-meter at y69 and
    template placeholder 'Text'. Hook it to a cave that fills panels 0..2 with the stock per-panel
    routines 0x1852c / 0x186d8 (both already fall through to their 3-panel ID tables for layout 3).
 3) Refresh message 0x408 in the main dialog callback (0x1482e) also only passed layouts 1/2 on: let 3 through.
-Version: V1.1.14.002D020 (revision REV below)."""
+Version: V1.1.14.002D023 (revision REV below)."""
 import sys, hashlib
 from keystone import Ks, KS_ARCH_ARM, KS_MODE_THUMB
 src, out = sys.argv[1:3]
@@ -29,7 +29,7 @@ def patch(addr, old, new):
     d[o:o+len(new)] = new
 # 1) VFO count = 3 on the HA1G init path
 patch(0x35ace, bytes.fromhex('84f89c80' '6770'), bytes.fromhex('0320' '84f89c00'))
-# 1b) P001 (from D029): the 2-VFO view always shows A and B.  Stock module 5 case 2 (0x38064, # display cycle single -> 2-VFO,
+# 1b) D029: the 2-VFO view always shows A and B.  Stock module 5 case 2 (0x38064, # display cycle single -> 2-VFO,
 #     and its partner swap) adds a partner to the selected VFO: A+B, B+C, C+A.  Stock code was only written for the
 #     A/B pair (several places use the VFO letter as its card position), so the mask is set to A|B; if C was selected,
 #     the list rebuild (0x352a0) selects the first shown VFO (A).  Then the stock apply step (0x380f2: 0x37ce0).
@@ -119,9 +119,10 @@ assert done == 39
 patch(0x16c78, bytes.fromhex('e87888b1'), asm('nop; nop', 0x16c78))
 # 3) 0x408 refresh: (cmp r2,#1; beq; cmp r2,#2; bne exit) -> (subs r0,r2,#1; cmp r0,#2; bhi exit; nop)
 patch(0x1482e, bytes.fromhex('012a01d0022af9d1'), asm('subs r0, r2, #1; cmp r0, #2; bhi 0x1482a; nop', 0x1482e))
-# 1c) P002: VFO C audio in frequency mode.  The factory record for VFO C has an audio-processing bit (record byte
-# 0x1e bit 5) set that stock never used, because stock never showed VFO C.  The only place that reads it is 0x105d2
-# (ldrb r1,[r0,#0x1e]; lsrs r2,r1,#5 -> RF setup 0xACF8).  Read it as 0 so VFO C sounds like A and B.  No EEPROM write.
+# 1c) D030: VFO C audio in frequency mode.  The factory codeplug record for VFO C has the scramble bit (record byte
+# 0x1e bit 5) set; stock never showed VFO C, so it was dormant until the 3-VFO patch.  The only place that turns the
+# record bit into the RF setting is 0x105d2 (ldrb r1,[r0,#0x1e]; lsrs r2,r1,#5 -> cfg[6] bit 0 -> 0xACF8 REG_31 bit 1).
+# Read it as 0 so the scrambler stays off on every VFO and channel.  No EEPROM write.
 patch(0x105d4, bytes.fromhex('4a09'), bytes.fromhex('0022'))   # lsrs r2,r1,#5 -> movs r2,#0
 # D018/D019: frequency display 4 decimal places instead of 5.  The panel code has SEVEN
 # copies of the formatter that builds "%03d.%05d" from (MHz, remainder/10), remainder = freq -
@@ -135,10 +136,30 @@ patch(0x19108, bytes.fromhex('0a21'), bytes.fromhex('6421'))   # movs r1,#0xa ->
 patch(0x1889f, b'5', b'4')                                     # 0x18898 "%03d.%05d" -> "%03d.%04d" (shared by six)
 patch(0x1ab32, bytes.fromhex('0a21'), bytes.fromhex('6421'))   # movs r1,#0xa -> #0x64 (0x1abec formatter)
 patch(0x1abf3, b'5', b'4')                                     # 0x1abec "%03d.%05d" -> "%03d.%04d"
+# D040: V3 row in the channel list.  The list dialog (handler 0x16fba, rows filled by 0x16d14 as "V%d" then
+#     channel numbers) hard-codes 2 VFO rows: struct 0x1fff97e4 +6 = 2 at 0x16ff4.  The radio's selection code
+#     (radio+0x142) already reserves 0/1/2 = VFO A/B/C and 3+ = channel+3 (0x14e04); the list only skipped slot 2 by
+#     subtracting 1 when opening (0x16ffc, code > 2) and adding 1 when a channel row is picked (0x17296).  With 3 VFO
+#     rows the list row equals the selection code, so both corrections go.  VFO-C row text is record 2 (0x3140c(2,2)).
+patch(0x16ff4, bytes.fromhex('0220'), bytes.fromhex('0320'))   # movs r0,#2 -> #3 (VFO rows)
+patch(0x16ffc, bytes.fromhex('491e'), asm('nop', 0x16ffc))      # subs r1,r1,#1 -> nop
+patch(0x17296, bytes.fromhex('5b1c'), asm('nop', 0x17296))      # adds r3,r3,#1 -> nop
 # version suffix QRP13 -> revision scheme Dnnn test builds, Pnnn production builds (D001 = 2026-11-24 baseline, was Q3V12)
-REV = 'P002'
+REV = 'P003'
 i = d.find(b'V%d.%d.%d.%03dQRP13\0'); assert i > 0 and len(REV) <= 5
-d[i:i+20] = (b'V%d.%d.%d.%03d' + REV.encode()).ljust(20, b'\0')
+# D055: the FW Ver line shows the public release name exactly as on GitHub ("Tempest v1.1.0"); test builds show
+#     "Tempest Dnnn".  The slot held the sprintf format; with no % in it the stock version numbers are ignored.
+#     Set SEMVER for a production build (Pnnn); leave it empty for test builds.
+SEMVER = 'v1.1.0'
+assert bool(SEMVER) == REV.startswith('P') and (not SEMVER or SEMVER.startswith('v'))
+FWVER = 'Tempest ' + (SEMVER or REV); assert len(FWVER) < 20
+d[i:i+20] = FWVER.encode().ljust(20, b'\0')
+# D054: Radio Information "Date:" shows the Tempest release date instead of the stock build date (stock prints
+#     2026-4-15 with sprintf(" %d-%d-%d", 2026, 4, 15) at 0x15d26).  The format string becomes the date itself
+#     (no % in it, so the numbers passed are ignored); 11 characters + NUL fill the 12-byte slot exactly.
+DATE = '2026-12-01'
+i = d.find(b' %d-%d-%d\0\0\0'); assert i == 0x15ebc - B and len(DATE) == 10
+d[i:i+12] = b' ' + DATE.encode() + b'\0'
 END = B + len(d)
 assert END <= 0x7C000, f'image ends at {END:#x}: D010+ must be finished by tools/vfo3/logo/build_logo.py (owns 0x74000-0x7DFFF, blocks CPS picture writes)'
 open(out,'wb').write(d)
