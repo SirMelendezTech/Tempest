@@ -27,7 +27,17 @@ CFG:
   .word 1             @ even_hops
   .word 2             @ meter_gap
   .word 2             @ meter_every
-  .word 15            @ lock_margin (D015: dB a peak must stand above the sweep average to dwell)
+  .word 10            @ lock_margin (D015: dB a peak must stand above the sweep average to dwell)
+  .word 1             @ tone_decode (D021)
+  .word 0             @ tone_diag (unused since the panel tag)
+  .word 0             @ bw_detect (D031; D033: off, shelved - no BK4819 reading separates N/W)
+  .word 2             @ bw_diag (D031: 1 raw peaks; D032: 2 live averages 6F/65/63)
+  .word 0             @ bw_src (0 REG_64, 1 REG_6F)
+  .word 10            @ bw_scale_n (0.1 kHz per 1000 raw, narrow channel)
+  .word 10            @ bw_scale_w (same, wide channel)
+  .word 35            @ bw_thresh (0.1 kHz)
+  .word 200           @ bw_min (raw)
+  .word 4             @ bw_skip (odd ticks after squelch opens)
 
 @ entered from 0x101e6 (b.w) in the radio tick: r0 = tick counter, r4 = radio,
 @ r5 = rx cfg, stack holds {r4,r5,r6,lr} of the stock function 0x101a2
@@ -139,15 +149,15 @@ mon_tone_glue:
   .thumb_func
 rs_fill_glue:
   bl rs_tables
-  ldr r8, =0x2001B800
-  ldr sb, =0x2001B840
+  ldr r8, =0x2001D600
+  ldr sb, =0x2001D650
   ldr ip, =0x1592d
   bx ip
 @ 0x159ea in the Radio Setting key handler (add.w r8,r5,#0x44 = entry table; then cmp r0,#0)
   .global rs_key_glue
   .thumb_func
 rs_key_glue:
-  ldr r8, =0x2001B840
+  ldr r8, =0x2001D650
   cmp r0, #0
   ldr ip, =0x159f1
   bx ip
@@ -203,7 +213,7 @@ side_glue:
 ptt_glue:
   mov r0, r5
   mov r1, r6
-  mov r2, r4              @ P001: radio
+  mov r2, r4              @ D025: radio
   bl ptt_target
   mov r6, r0
   ldr ip, =0x383dd        @ TX on VFO r6 (skips the stock debug printf)
@@ -217,14 +227,14 @@ ptt_glue:
 kfm_fill_glue:
   bl kfm_tables
   ldr r8, =0x2001BA80
-  ldr sb, =0x2001BA90
+  ldr sb, =0x2001BAA0
   ldr ip, =0x1c525
   bx ip
 @ 0x1c5e0 in the key handler (add.w r7,r4,#0x18 = entry table; then cmp r0,#0)
   .global kfm_key_glue
   .thumb_func
 kfm_key_glue:
-  ldr r7, =0x2001BA90
+  ldr r7, =0x2001BAA0
   cmp r0, #0
   ldr ip, =0x1c5e7
   bx ip
@@ -270,6 +280,29 @@ kd_glue:
   bx ip
   .ltorg
 
+@ ---- D024: PTT Delay ----
+@ 0x364b8 in the Mmi task loop (stock: movs r2,#0xa; add r1,sp,#0x10; ldr r0,[r6,#0x10]; bl xQueueReceive;
+@ cmp r0,#1; bne.w 0x3625e (idle); b 0x35fce (message)); r4 = radio, r6 = task state
+  .global pd_glue
+  .thumb_func
+pd_glue:
+  movs r2, #0xa
+  add r1, sp, #0x10
+  ldr r0, [r6, #0x10]
+  ldr ip, =0x115bf
+  blx ip
+  mov r1, r0
+  add r0, sp, #0x10
+  mov r2, r4
+  bl pd_filter
+  cbz r0, 1f
+  ldr ip, =0x35fcf        @ handle the message in sp+0x10
+  bx ip
+1:
+  ldr ip, =0x3625f        @ idle path, as after a queue timeout
+  bx ip
+  .ltorg
+
 @ ---- D025: PTT handler common exit ----
 @ 0x38498 (stock: mov r0,r7; b 0x38350 = pop): r8 = handler ctx, r7 = return value
   .global ptt_exit_glue
@@ -282,25 +315,49 @@ ptt_exit_glue:
   bx ip
   .ltorg
 
-@ ---- P001: side-key PTT with the screen dark ----
-@ 0x364b8 in the Mmi task loop (stock: movs r2,#0xa; add r1,sp,#0x10; ldr r0,[r6,#0x10]; bl xQueueReceive;
-@ cmp r0,#1; bne.w 0x3625e (idle); b 0x35fce (message)); r4 = radio, r6 = task state
-  .global wake_glue
+@ ---- D034: '#' display cycle 0x16c28 (r0 = ctx, r1 = arg) is ignored while the waterfall is shown ----
+@ entered from 0x16c28 (b.w), replacing push {r2-r6,lr}; mov r4,r0
+  .global hash_glue
   .thumb_func
-wake_glue:
-  movs r2, #0xa
-  add r1, sp, #0x10
-  ldr r0, [r6, #0x10]
-  ldr ip, =0x115bf
-  blx ip
-  mov r1, r0
-  add r0, sp, #0x10
-  mov r2, r4
-  bl wake_filter
-  cbz r0, 1f
-  ldr ip, =0x35fcf        @ handle the message in sp+0x10
+hash_glue:
+  push {r0, r1, r2, r3, ip, lr}
+  bl hash_block
+  mov ip, r0
+  cmp ip, #0
+  pop {r0, r1, r2, r3, ip, lr}
+  bne 1f
+  push {r2, r3, r4, r5, r6, lr}
+  mov r4, r0
+  ldr ip, =0x16c2d
   bx ip
+@ D036: swallowed the way stock finishes (0x16d00): store the done callback (r1) at [0x1fff97d4+4] as
+@ stock does on entry, call it (ctx, 0, 3, 0), return 1.  D034 returned without either, which left the
+@ caller's pending callback/state stale and reset the radio.
 1:
-  ldr ip, =0x3625f        @ idle path, as after a queue timeout
+  push {r4, r5, r6, lr}
+  mov r4, r0
+  ldr r5, =0x1fff97d4
+  str r1, [r5, #4]
+  cbz r1, 2f
+  mov r5, r1
+  movs r3, #0
+  movs r2, #3
+  mov r1, r3
+  mov r0, r4
+  blx r5
+2:
+  movs r0, #1
+  pop {r4, r5, r6, pc}
+  .ltorg
+
+@ ---- D044: GUI_CreateDialogBox entry (0x40c70: push.w {r3-r9,lr}) -> sk_tpl(tpl,n) may swap the template ----
+  .global dlgc_glue
+  .thumb_func
+dlgc_glue:
+  push {r1, r2, r3, lr}
+  bl sk_tpl
+  pop {r1, r2, r3, lr}
+  push.w {r3, r4, r5, r6, r7, r8, r9, lr}
+  ldr ip, =0x40c75
   bx ip
   .ltorg

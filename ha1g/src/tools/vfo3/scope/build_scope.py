@@ -25,7 +25,8 @@ ap=argparse.ArgumentParser()
 ap.add_argument('src'); ap.add_argument('dst')
 ap.add_argument('--cave',default=os.path.join(os.path.dirname(os.path.abspath(__file__)),'scope_cave.bin'))
 for n,dv in (('step',6250),('half',18),('dwell-us',2500),('hop-ticks',1),('pts-per-hop',3),
-             ('redraw-ticks',5),('cal-db',0),('floor',-130),('top',-70),('quiet-ticks',3),('watch-view',1),('recentre-ticks',25),('dw-pts',3),('dw-quiet',1),('toggle-key',1),('scope-on',2),('even-hops',1),('meter-gap',2),('meter-every',2),('lock-margin',10)):
+             ('redraw-ticks',5),('cal-db',0),('floor',-130),('top',-70),('quiet-ticks',3),('watch-view',1),('recentre-ticks',25),('dw-pts',3),('dw-quiet',1),('toggle-key',1),('scope-on',2),('even-hops',1),('meter-gap',2),('meter-every',2),('lock-margin',10),('tone-decode',1),('tone-diag',0),
+             ('bw-detect',0),('bw-diag',2),('bw-src',0),('bw-scale-n',10),('bw-scale-w',10),('bw-thresh',35),('bw-min',200),('bw-skip',4)):   # D031: bw-diag 1 = raw peaks, D032: 2 = live averages (6F/65/63)
     ap.add_argument('--'+n,type=int,default=dv)
 a=ap.parse_args()
 MON_TAFR='09a75c39fc04dac7dcc8e8a96d72aa99bf0bce37f7b4d5378db30d3eaf242943'
@@ -38,8 +39,9 @@ assert struct.unpack_from('<I',cave,0)[0]==0x31504353,'cave.bin settings header 
 assert 1<=a.half<=24 and a.step>=1000 and a.half*a.step<=500000
 assert 200<=a.dwell_us<=20000 and 1<=a.pts_per_hop<=8 and a.hop_ticks>=1 and a.redraw_ticks>=1
 assert a.top>a.floor and 1<=a.dw_pts<=8 and 0<=a.toggle_key<=0x10 and a.scope_on in (0,1,2)
-struct.pack_into('<IIIIIIIIiiiIIIIIIIIIIi',cave,0,0x31504353,1,a.step,a.half,a.dwell_us,a.hop_ticks,
-                 a.pts_per_hop,a.redraw_ticks,a.cal_db,a.floor,a.top,a.quiet_ticks,a.watch_view,a.recentre_ticks,a.dw_pts,a.dw_quiet,a.toggle_key,a.scope_on,a.even_hops,a.meter_gap,a.meter_every,a.lock_margin)
+struct.pack_into('<IIIIIIIIiiiIIIIIIIIIIiIIIIIIIIII',cave,0,0x31504353,1,a.step,a.half,a.dwell_us,a.hop_ticks,
+                 a.pts_per_hop,a.redraw_ticks,a.cal_db,a.floor,a.top,a.quiet_ticks,a.watch_view,a.recentre_ticks,a.dw_pts,a.dw_quiet,a.toggle_key,a.scope_on,a.even_hops,a.meter_gap,a.meter_every,a.lock_margin,a.tone_decode,a.tone_diag,
+                 a.bw_detect,a.bw_diag,a.bw_src,a.bw_scale_n,a.bw_scale_w,a.bw_thresh,a.bw_min,a.bw_skip)
 # symbol addresses inside the cave (fixed by the link map, checked here)
 SYM={k:int(v,16) for k,v in (l.split() for l in open(os.path.splitext(a.cave)[0]+'.sym'))}
 assert SYM['CFG']==CAVE
@@ -57,12 +59,15 @@ put(0x3b852,bytes.fromhex('7cb50646'),asm(f'b.w #{SYM["key_glue"]}',0x3b852))
 put(0x0fdb8,bytes.fromhex('06462046'),asm(f'b.w #{SYM["mon_poll_glue"]}',0xfdb8))
 put(0x1001e,bytes.fromhex('a8794007'),asm(f'b.w #{SYM["mon_dtmf_glue"]}',0x1001e))
 put(0x0fc88,bytes.fromhex('3079b8b1'),asm(f'b.w #{SYM["mon_tone_glue"]}',0xfc88))
+put(0x16e10,asm('bl #0x3140c',0x16e10),asm(f'bl #{SYM["vfo_name"]}',0x16e10))   # P003: VFO rows named VFO-A/B/C
+put(0x40c70,bytes.fromhex('2de9f843'),asm(f'b.w #{SYM["dlgc_glue"]}',0x40c70))   # D044: every dialog template passes sk_tpl (soft-key bar hidden)
+put(0x5a444+2*28+12,struct.pack('<hhh',0,160,94),struct.pack('<hhh',16,160,78))   # D047: 1-VFO card (0x85b) starts below the S-meter row (rel y16), like 2/3 VFOs
 put(0x39aa8,asm('bl #0x2b670',0x39aa8),asm(f'bl #{SYM["popup_hook"]}',0x39aa8))   # stock TX card
 # receiving panel green: re-apply after the stock panel fill / background repaint
 put(0x14860,asm('bl #0x19148',0x14860),asm(f'bl #{SYM["fill_hook"]}',0x14860))
 put(0x1930e,asm('bl #0x19148',0x1930e),asm(f'bl #{SYM["fill_hook"]}',0x1930e))
 put(0x192fe,asm('bl #0x1925c',0x192fe),asm(f'bl #{SYM["bg_hook"]}',0x192fe))
-# Radio Setting: 15th item "Band Scope", D020: 16th item "Theme" (item count 0xe -> 0x10)
+# Radio Setting: 15th item "Band Scope", D020: 16th item "Theme" (item count 0xe -> 0x10) (D044 had a 17th item; D046 moved it to Key Function 6)
 put(0x15920,asm('ldr.w r8, [pc, #0x240]',0x15920),asm(f'b.w #{SYM["rs_fill_glue"]}',0x15920))
 put(0x15944,asm('cmp r4, #0xe',0x15944),asm('cmp r4, #0x10',0x15944))
 put(0x159ea,asm('add.w r8, r5, #0x44',0x159ea),asm(f'b.w #{SYM["rs_key_glue"]}',0x159ea))
@@ -80,21 +85,24 @@ put(0x36794,bytes.fromhex('c0b199f80100'),asm(f'b.w #{SYM["lock_glue"]}; nop',0x
 put(0x368f6,bytes.fromhex('022808d0'),asm(f'b.w #{SYM["kd_glue"]}',0x368f6))
 # D003: Radio Setting -> 5 Key Function: 4th item "Side Key PTT" (list fill, entry table, item count 3 -> 4)
 put(0x1c518,asm('ldr.w r8, [pc, #0x23c]',0x1c518),asm(f'b.w #{SYM["kfm_fill_glue"]}',0x1c518))
-put(0x1c53c,asm('cmp r4, #3',0x1c53c),asm('cmp r4, #4',0x1c53c))
+put(0x1c53c,asm('cmp r4, #3',0x1c53c),asm('cmp r4, #6',0x1c53c))
 put(0x1c5e0,asm('add.w r7, r4, #0x18',0x1c5e0),asm(f'b.w #{SYM["kfm_key_glue"]}',0x1c5e0))
-put(0x1c5ee,asm('mov.w ip, #3',0x1c5ee),asm('mov.w ip, #4',0x1c5ee))
-put(0x1c678,asm('cmp r7, #3',0x1c678),asm('cmp r7, #4',0x1c678))
-put(0x1c696,asm('cmp r7, #3',0x1c696),asm('cmp r7, #4',0x1c696))
-put(0x1c6c6,asm('cmp r1, #3',0x1c6c6),asm('cmp r1, #4',0x1c6c6))
-put(0x1c6ce,asm('movs r1, #2',0x1c6ce),asm('movs r1, #3',0x1c6ce))
+put(0x1c5ee,asm('mov.w ip, #3',0x1c5ee),asm('mov.w ip, #6',0x1c5ee))
+put(0x1c678,asm('cmp r7, #3',0x1c678),asm('cmp r7, #6',0x1c678))
+put(0x1c696,asm('cmp r7, #3',0x1c696),asm('cmp r7, #6',0x1c696))
+put(0x1c6c6,asm('cmp r1, #3',0x1c6c6),asm('cmp r1, #6',0x1c6c6))
+put(0x1c6ce,asm('movs r1, #2',0x1c6ce),asm('movs r1, #5',0x1c6ce))
 # D008: 3-VFO main screen is created through tpl3_create (32-px cards from a RAM copy while the scope is off)
 put(0x1b572,asm('bl #0x40c70',0x1b572),asm(f'bl #{SYM["tpl3_create"]}',0x1b572))
 # D011: same for the 2-VFO main screen (template 0x5a63c, n=31)
 put(0x1b59e,asm('bl #0x40c70',0x1b59e),asm(f'bl #{SYM["tpl3_create"]}',0x1b59e))
+# D024: PTT Delay - Mmi queue receive goes through pd_glue (holds back a PTT down for the set delay);
+# Key Function menu gets a 5th item (counts 4 -> 5; D046: 6th item Soft Key Bar, counts 6, entry table now at 0x2001BAA0)
+put(0x364b8,bytes.fromhex('0a2204a9'),asm(f'b.w #{SYM["pd_glue"]}',0x364b8))
+# D025: PTT handler exit restores the selected VFO's zone list after TX on another VFO
+put(0x38482,asm('bl #0x157ba',0x38482),asm(f'bl #{SYM["fm_post"]}',0x38482))   # D025: freq-mode TX set-up for the VFO that transmits
+put(0x38498,bytes.fromhex('384659e7'),asm(f'b.w #{SYM["ptt_exit_glue"]}',0x38498))
 put(0x383ce,bytes.fromhex('0d2d0fd0'),asm(f'b.w #{SYM["ptt_glue"]}',0x383ce))
-put(0x38482,asm('bl #0x157ba',0x38482),asm(f'bl #{SYM["fm_post"]}',0x38482))   # P001: freq-mode TX set-up for the VFO that transmits (by panel slot)
-put(0x38498,bytes.fromhex('384659e7'),asm(f'b.w #{SYM["ptt_exit_glue"]}',0x38498))   # P001: PTT handler exit -> restore shared buffers on release
-put(0x364b8,bytes.fromhex('0a2204a9'),asm(f'b.w #{SYM["wake_glue"]}',0x364b8))   # P001: side-key PTT lights a dark screen
 # Key Function Select: Band Scope (function id 40) as row 12, Prog PTT row 13
 put(0x1d31c,asm('ldr.w r8, [pc, #0x29c]',0x1d31c),asm(f'b.w #{SYM["kf_fill_glue"]}',0x1d31c))
 put(0x1d3d0,bytes.fromhex('60780c21'),asm(f'b.w #{SYM["kf_open_glue"]}',0x1d3d0))
@@ -104,6 +112,8 @@ put(0x368c0,asm('bl #0x36670',0x368c0),asm(f'bl #{SYM["sk_map"]}',0x368c0))
 put(0x14aec,struct.pack('<I',0x146e5),struct.pack('<I',SYM['dlg_hook']|1))
 # D010: standby-screen keys go through wf_key (waterfall marker: Up/Down move it, Menu = Go)
 put(0x14fe2,asm('bl #0x14bec',0x14fe2),asm(f'bl #{SYM["wf_key"]}',0x14fe2))
+# D034: '#' display cycle ignored while the waterfall is shown (single-VFO page only)
+put(0x16c28,bytes.fromhex('7cb50446'),asm(f'b.w #{SYM["hash_glue"]}',0x16c28))
 # watch view: re-lay out the stock two-VFO dialog template (0x5a63c, 28-byte GUI_WIDGET_CREATE_INFO
 # entries: cb, name, id u16, x, y, w, h i16, flags u16, para, extra) so both VFO panels are 36 px tall
 # (all their texts are vertically centred) with a 10-px gap for the meter between them.

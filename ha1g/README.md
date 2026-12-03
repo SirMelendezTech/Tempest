@@ -10,7 +10,7 @@ This repository contains no proprietary firmware, you supply the firmware for yo
 checks that it is the exact stock file, adds the mod to it on your computer, checks the result,
 and flashes it to your radio. Nothing is uploaded anywhere.
 
-Current release: **Tempest HA1G v1.0.3** (build P002). After flashing, Menu → Radio Information shows `V1.1.14.002P002`.
+Current release: **Tempest HA1G v1.1.0** (build P003). After flashing, Menu → Radio Information shows FW Ver `Tempest v1.1.0`.
 Your channels and settings are kept, and CHIRP and the Retevis CPS still recognize the radio.
 
 ## What you need
@@ -28,7 +28,7 @@ Your channels and settings are kept, and CHIRP and the Retevis CPS still recogni
 1. Back up your codeplug with CHIRP or the Retevis CPS.
 2. Open the flasher link above.
 3. Choose the stock `.bin` (V1.01.14.002 from the [Ailunce HA1G software page](https://www.ailunce.com/supports-ha1g-software)). You should see two green ticks:
-   stock file confirmed, and patched file matches P002.
+   stock file confirmed, and patched file matches P003.
 4. Click **Select COM port** and choose the cable.
 5. Turn the radio off. Hold **PTT + SK1** while turning it on (update mode).
 6. Click **Flash** and wait for "done" (about a minute).
@@ -56,26 +56,39 @@ green **RX** badge while receiving. While transmitting, it shows a red bar for t
 the battery voltage and a red **TX** badge.
 
 **Band scope.** A row of bars showing activity around your frequency. The middle bar is your channel.
-- A long press on `0`, or a key set to **Band Scope** in Key Function Select, cycles Bars → Waterfall → Off.
+- A long press on `0`, or a key set to **Scope/Waterfall** in Key Function Select, cycles Bars → Waterfall → Off (Bars → Off in the dual and triple views).
 - `0` is also the stock squelch key, so a long press on `0` may also open the Squelch window. Press **Exit** to close it.
 - Set the width in Menu → Radio Setting → **15 Band Scope**: Off, ±90, ±112.5, ±180, ±225 or ±450 kHz. A tick marks the saved span, and the Step column shows the gap between bars (5 to 25 kHz).
 - It is off after a fresh install. Your on/off choice and width are remembered.
 - It only sweeps while your channel is quiet. It pauses while you receive, transmit, scan, use Monitor or listen to FM radio.
 
 **Waterfall.** A full-screen spectrum history of the band scope, with the newest sweep on top.
+- It is shown in the single-VFO view only.
 - A red marker follows the strongest signal. It holds for about 5 seconds on strong signals that stand well above the noise, and ignores momentary spikes.
+- One thin info line at the top shows your tuned frequency on the left and the marker frequency on the right. While you receive, the tone tag sits between them.
 - With a VFO in frequency mode, the top knob moves the marker and **Menu** tunes the VFO to it. In the single-VFO view you can also type a frequency and press **Menu**.
+
+**Tone tag.** While you receive, the receiving VFO shows the CTCSS or DCS tone it hears, for example
+`CTC 141.3` or `DCS 023N`. The tag is green when the tone matches the channel's RX tone and yellow when
+it does not (or when there is no tone). Channels with no RX tone stay green whatever is heard.
+- Tones up to 218.1 Hz are decoded. On this radio, tones from 225.7 Hz up are not decoded and show "No tone".
+- Some DCS codes are twins: an inverted code is exactly the same signal as another normal code (131I = 364N, 245I = 072N). No radio can tell them apart, so Tempest always shows the N form. Either form of a twin opens the squelch, and the tag stays green. Common pairs: 023N = 047I, 025N = 244I, 026N = 464I, 031N = 627I, 032N = 051I, 043N = 445I, 054N = 413I, 065N = 271I, 071N = 306I, 072N = 245I, 073N = 506I, 074N = 174I, 114N = 712I, 115N = 152I, 116N = 754I, 125N = 365I, 131N = 364I, 132N = 546I, 134N = 223I, 143N = 412I, 156N = 653I.
 
 **Themes.** Menu → Radio Setting → **16 Theme**: Stock (blue/white), Dark, or Tactical (dark olive/brown).
 The whole screen follows the theme, including the menus. It is saved across power-off, and Stock is the default.
 
-**Display.** Frequencies show 4 decimal places. In the dual and triple views the S-meter is at the top,
-and the VFO cards grow to fill the screen while the scope is off. A Tempest logo replaces the boot picture.
+**Display.** Frequencies show 4 decimal places. The S-meter is at the top in every view, and the VFO cards
+sit below it and grow to fill the screen while the scope is off. Screens have no left and right borders.
+A Tempest logo replaces the boot picture.
+
+**Soft Key Bar.** Menu → Radio Setting → Key Function → **6 Soft Key Bar**: Show (default) or Hide.
+Hide removes the Menu/Exit bar at the bottom of every screen and gives the space to what is above it.
+The keys work the same.
 
 **Three VFOs.** Band C is now available.
 - `*` selects the next VFO (A → B → C).
 - `#` switches the display between single, dual and triple VFO. The dual view always shows A and B.
-- Band C appears in Menu → Band Setting.
+- Band C appears in Menu → Band Setting, and the channel list shows VFO-A, VFO-B and VFO-C rows.
 - In the dual and triple views, the receiving VFO's panel turns green and the transmitting VFO's panel turns red.
 
 **Side Key PTT.** Turn it on in Menu → Radio Setting → Key Function → **4 Side Key PTT** (Off after install).
@@ -85,6 +98,10 @@ and the VFO cards grow to fill the screen while the scope is off. A Tempest logo
 - A side key used as PTT transmits as soon as you press it, without changing the selected VFO, in channel and frequency mode.
 - It also works with the screen dark: the first press transmits and turns the screen on.
 - Releasing a side key always ends TX. With the keypad locked, side keys still transmit, like the main PTT.
+
+**PTT Delay.** Menu → Radio Setting → Key Function → **5 PTT Delay**: Off (default), 100 to 500 ms.
+A PTT press shorter than the delay does not transmit, so a brushed key stays quiet. It applies to the
+main PTT and to side keys used as PTT.
 
 ## Fixes
 
@@ -96,10 +113,10 @@ and the VFO cards grow to fill the screen while the scope is off. A Tempest logo
 | Key | Function |
 |---|---|
 | Long press `0` | Band scope: Bars → Waterfall → Off |
-| Key set to Band Scope | Band scope: Bars → Waterfall → Off |
+| Key set to Scope/Waterfall | Band scope: Bars → Waterfall → Off |
 | Top knob (waterfall, frequency mode) | Move the marker; **Menu** tunes to it |
 | `*` | Next VFO (A → B → C) |
-| `#` | Single → dual → triple display |
+| `#` | Single → dual → triple display (ignored while the waterfall is shown) |
 | SK2 long press | Monitor (single and dual views, or with Side Key PTT off) |
 | SK1 (Side Key PTT on) | PTT for the 2nd VFO in dual and triple views |
 | SK2 (Side Key PTT on) | PTT for the 3rd VFO in the triple view |
@@ -107,7 +124,7 @@ and the VFO cards grow to fill the screen while the scope is off. A Tempest logo
 ## Things to know
 
 - **Boot picture:** uploading one with the CPS does nothing on this firmware (the CPS reports success). The radio shows the Tempest logo instead.
-- **CHIRP and the Band Scope key:** CHIRP doesn't know this key function and may reset that key to OFF when you upload settings. Set the key again on the radio afterwards.
+- **CHIRP and the Scope/Waterfall key:** CHIRP doesn't know this key function and may reset that key to OFF when you upload settings. Set the key again on the radio afterwards.
 - With Power Save on, scope bars can read low or jumpy.
 
 ## Source code

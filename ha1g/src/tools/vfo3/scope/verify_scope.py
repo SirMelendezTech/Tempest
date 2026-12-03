@@ -2,7 +2,6 @@
 # Copyright (C) 2026 Tempitor. Part of Tempest, see LICENSE and NOTICE at the repository root.
 """Emulate the S-meter / band-scope add-on with Unicorn (vfo3 copy: 3-VFO view gets full meter + scope).
 usage: verify_scope.py MON_TAFR.bin IMG.bin   (IMG = scope build, or the 3-VFO build from build_vfo3.py)"""
-from keystone import Ks, KS_ARCH_ARM, KS_MODE_THUMB
 import sys,struct,hashlib,os
 from unicorn import *
 from unicorn.arm_const import *
@@ -28,8 +27,8 @@ VFO3={0x35ace,0x191fc,0x19290,0x16c78,0x1482e}
 v3=[(s,n) for s,n in sites if any(s<=e<s+n for e in VFO3) or T3<=s<T3E or s>=CAVE-8]
 if v3: print('   3-VFO build sites (checked by tools/vfo3):',[hex(s) for s,n in v3])
 code_sites=[(s,n) for s,n in sites if not (T2<=s<T2E) and (s,n) not in v3]
-NEW9=(0x14860,0x1930e,0x192fe,0x15920,0x15944,0x159ea,0x159fa,0x15a84,0x15aa2,0x1d31c,0x1d3d0,0x1d55c,0x368c0,0x36796,0x383ce,0x1c518,0x1c53c,0x1c5e0,0x1c5f0,0x1c678,0x1c696,0x1c6c6,0x1c6ce,0x36794,0x368f6,0x1b572,0x1b59e,0x14fe2,0x45c40,0x364b8,0x38482,0x38498)   # P001 Mmi queue receive (dark-screen wake) + PTT handler sites, D003, D006 key-lock sites, D008 3-VFO create, D020 palette
-NEW9+=(0x184ae,0x1889f,0x1899a,0x18ac8,0x18b88,0x18c8a,0x19108,0x1ab32,0x1abf3,0x15190,0x2baba,0x2bade,0x2bb34,0x38064,0x105d4)   # P001 2-VFO always A/B (build_vfo3), D018/D019 4-decimal freq (build_vfo3), D010+ logo (build_logo)
+NEW9=(0x14860,0x1930e,0x192fe,0x15920,0x15944,0x159ea,0x159fa,0x15a84,0x15aa2,0x1d31c,0x1d3d0,0x1d55c,0x368c0,0x36796,0x383ce,0x1c518,0x1c53c,0x1c5e0,0x1c5f0,0x1c678,0x1c696,0x1c6c6,0x1c6ce,0x36794,0x368f6,0x1b572,0x1b59e,0x14fe2,0x45c40,0x364b8,0x38482,0x38498,0x16c28)   # D034 # display cycle hook, D003, D006 key-lock sites, D008 3-VFO create, D020 palette, D024 Mmi queue receive (PTT Delay), D025 PTT handler exit
+NEW9+=(0x184ae,0x1889f,0x1899a,0x18ac8,0x18b88,0x18c8a,0x19108,0x1ab32,0x1abf3,0x15190,0x2baba,0x2bade,0x2bb34,0x38064,0x105d4,0x16ff4,0x16ffc,0x17296,0x16e10,0x40c70,0x5a48c,0x15ebd)   # D054 Radio Information date, D047 1-VFO card y16, D044 dialog hook, P003 VFO names, D040 V3 list row, D029 2-VFO always A/B (build_vfo3), D018/D019 4-decimal freq (build_vfo3), D010+ logo (build_logo)
 OLD=(0x101e6,0xad52,0xb3f8,0x14aec,0x38830,0x38a3c,0x3b852,0xfdb8,0x1001e,0xfc88,0x39aa8,0x15e8d)
 print('   code sites:',[hex(s) for s,n in code_sites])
 check('only the 11 scope patch sites + version string + the 13 build-9 sites (green panel, Radio Setting item 15, Key Function Select, side key) + D003 PTT + Key Function item 4 + D006 key-lock + D008 3-VFO create sites changed outside the two-VFO dialog template',
@@ -417,12 +416,18 @@ key(2,2); check('long press of another key: no toggle',off()==0)
 print('--- 7e. D009 waterfall: long press 0 cycles Bars -> Waterfall -> Off ---')
 wfb=lambda: rd(S+206,1)[0]
 HDLG=struct.unpack('<I',rd(S+148,4))[0]
+LAY7E=rd(S+138,1)[0]
+if LAY7E!=1:      # D034: the waterfall is single-VFO only: first check that 2/3-VFO views skip it
+    gui.clear(); key(1,2)
+    check(f'D034: long press of 0 in layout {LAY7E} (bars on): no waterfall, scope goes off',wfb()==0 and off()==1 and not [g for g in gui if g[0]=='create'])
+    key(1,2); check(f'D034: next long press in layout {LAY7E}: bars again',off()==0 and wfb()==0)
+    ee.clear(); mu.mem_write(S+138,b'\1')
 gui.clear(); key(1,2)
 crw=[g[1] for g in gui if g[0]=='create']
 check('long press of 0 (bars on): waterfall on, scope stays on, no EEPROM write',off()==0 and wfb()==1 and not ee)
 check('waterfall window 160x96 at y16 on the main dialog, opaque (style 2)',len(crw)==1 and crw[0][:6]==[0,16,160,96,HDLG,2])
 HWF=struct.unpack('<I',rd(S+208,4))[0]; cbw=crw[0][6]
-WF=0x2001C000; NM=49; ROWS=55
+WF=0x2001C000; NM=49; ROWS=70
 signal.clear(); signal[HOME+4*6250]=-80; signal[HOME-10*6250]=-100
 h0=rd(S+212,1)[0]; log.clear()
 for i in range(40): tick(i%2==0)
@@ -455,18 +460,30 @@ check('tick invalidates the waterfall window after a new row',any(g[0]=='inval' 
 f,t,ins=paint(cbw,HWF,160,96)
 labs=[x[0] for x in t]
 print('   waterfall page texts:',[x.decode() for x in labs],' fills:',len(f))
-check('waterfall paint: all fills inside 160x96, blue frequency bar showing the marker (strongest bar +4 = 146.54500), span labels',
-      ins and [0,0,159,15] in f and b'146.54500' in labs and b'-112.5k' in labs and b'+112.5k' in labs)
+TX_=lambda s: [x[1] for x in t if x[0]==s]
+check('D034 waterfall paint: all fills inside 160x96, 10 px blue info line: tuned 146.52000 left (x1-52), marker (strongest bar +4 = 146.54500) right (x107-159), no span labels',
+      ins and [0,0,159,9] in f and TX_(b'146.52000')==[(1,1,52,9)] and TX_(b'146.54500')==[(107,1,159,9)] and b'-112.5k' not in labs and b'+112.5k' not in labs)
+_seq=[(n,a) for n,a in gui if n in ('color','text')]
+_col=lambda txt: next((ca[0] for i,(n,ca) in reversed(list(enumerate(_seq[:[j for j,(m,b) in enumerate(_seq) if m=='text' and b[0]==txt][0]]))) if n=='color'),None)
+check('D034: tuned frequency drawn in cyan (0xFF78E1FF), marker frequency in white',_col(b'146.52000')==0xFF78E1FF and _col(b'146.54500')==0xFFFFFFFF)
+_sv=bytes(rd(S+224,8)); mu.mem_write(S+156,b'\1'); mu.mem_write(S+224,b'\1'); mu.mem_write(S+228,struct.pack('<H',1413))
+f,t,ins=paint(cbw,HWF,160,96); labs=[x[0] for x in t]
+check('D034: receiving with a CTCSS tone: full "CTC 141.3" tag in green in the middle (x53-106), both frequencies kept',
+      [x[1] for x in t if x[0]==b'CTC 141.3']==[(53,1,106,9)] and [53,0,106,9] in f and b'146.52000' in labs and b'146.54500' in labs)
+mu.mem_write(S+224,bytes([2,0,0,0])+struct.pack('<H',0o23)); f,t,ins=paint(cbw,HWF,160,96)
+check('D034: DCS tag reads "DCS 023N" in the middle',[x[1] for x in t if x[0]==b'DCS 023N']==[(53,1,106,9)])
+mu.mem_write(S+224,_sv); mu.mem_write(S+156,b'\0')
+print('   (paint also logs the meter strip, so its 0..15 fill and texts are in this list)')
 mu.mem_write(S+216,bytes([10,75])); [tick(i%2==0) for i in range(30)]
 check('D010: manual marker (held) stays put while new rows arrive',rd(S+216,2)==bytes([10,75-15]))
 mu.mem_write(S+217,bytes([2])); mu.mem_write(S+218,bytes([0xff])); [tick(i%2==0) for i in range(40)]
 check('D015: after the hold runs out the marker re-picks the strongest bar (+4); it stands well above the noise and persists, so it dwells again (mkhold>0)',rd(S+216,1)==bytes([22]) and 0<rd(S+217,1)[0]<=75)
 f,t,ins=paint(cbw,HWF,160,96); labs=[x[0] for x in t]
-tri=[x for x in f if 16<=x[1]<=18 and x[1]==x[3] and x[2]-x[0]<=4]
+tri=[x for x in f if 10<=x[1]<=12 and x[1]==x[3] and x[2]-x[0]<=4]
 check('D010: red marker triangle (3 rows, 5/3/1 px) over the marker bar',len(tri)>=3 and any(x[0]<=6+22*4+1<=x[2] for x in tri))
-cells=[x for x in f if x[1]==x[3] and 32<=x[1]<=86]
-check('waterfall rows 32..86 drawn with equal cells merged (far fewer than 55 x 37 rectangles)',len({x[1] for x in cells})==55 and len(cells)<55*37//4)
-check('bars at y16..31 above the waterfall, labels below (y87)',any(x[1]>=16 and x[3]==31 for x in f) and any(x[1][1]==87 for x in t))
+cells=[x for x in f if x[1]==x[3] and 26<=x[1]<=95]
+check('D026: waterfall rows 26..95 (70) drawn with equal cells merged (far fewer than 70 x 37 rectangles)',len({x[1] for x in cells})==70 and len(cells)<70*37//4)
+check('D026: bars at y10..25 above the waterfall, no label row below (all texts on the info line)',any(x[1]>=10 and x[3]==25 for x in f) and not any(x[1][1]>15 for x in t))
 # tune up one bar: history slides one column left, centre follows
 VLsave=rd(VL,4); mu.mem_write(VL,bytes([1,0,0,0]))   # single VFO: the scope follows the home frequency
 call(SYM['hf_hook'],HOME+6250)
@@ -492,6 +509,7 @@ check(f'scope off (layout {LAY}): single VFO paints nothing (transparent); 2/3 V
 check('scope off saved: settings 0x49 bit 7 cleared in RAM, one EEPROM write of that byte (0x9C+0x49), other bits kept',
       rd(SETB+0x49,1)[0]==0x10 and len(ee)==1 and ee[0][0]==0xe5 and ee[0][2]==SETB+0x49 and ee[0][3]==1 and ee[0][4]==bytes([0x10]))
 key(1,4); gui.clear(); key(1,2); check('third long press: scope back on (bars, no waterfall window)',off()==0 and wfb()==0 and not [g for g in gui if g[0]=='create'])
+mu.mem_write(S+138,bytes([LAY7E]))   # D034: back to the view the earlier sections left
 check('scope on saved: bit 7 set again, second EEPROM write',rd(SETB+0x49,1)[0]==0x90 and len(ee)==2 and ee[1][4]==bytes([0x90]))
 log.clear()
 for i in range(20): tick()
@@ -565,7 +583,8 @@ for a,b in ((0x38830,'popup_hook'),(0x38a3c,'popup_hook'),(0x39aa8,'popup_hook')
     ins=next(capstone.Cs(capstone.CS_ARCH_ARM,capstone.CS_MODE_THUMB).disasm(img[a-B:a-B+4],a))
     check(f'{a:#x} calls {b}',ins.mnemonic=='bl' and int(ins.op_str[1:],16)==SYM[b])
 print('--- 9. version string ---')
-o=0x15e88-B; check('Radio Information format is V%d.%d.%d.%03dQRP13 (or Q3VFn on a 3-VFO build)',img[o:o+20]==b'V%d.%d.%d.%03dQRP13\0' or img[o:o+17]==b'V%d.%d.%d.%03dQ3V' or img[o:o+15] in (b'V%d.%d.%d.%03dD',b'V%d.%d.%d.%03dP'))
+o=0x15ebc-B; check('D054: Radio Information Date line prints the Tempest release date (fixed string, 12-byte slot)',img[o]==0x20 and img[o+11]==0 and img[o+1:o+5].isdigit() and img[o+5:o+6]==b'-')
+o=0x15e88-B; check('Radio Information format is V%d.%d.%d.%03dQRP13 (or Q3VFn on a 3-VFO build)',img[o:o+20]==b'V%d.%d.%d.%03dQRP13\0' or img[o:o+17]==b'V%d.%d.%d.%03dQ3V' or img[o:o+15] in (b'V%d.%d.%d.%03dD',b'V%d.%d.%d.%03dP') or img[o:o+8]==b'Tempest ')
 import os
 if os.environ.get('PREVIEW'):
     from PIL import Image,ImageDraw,ImageFont
@@ -628,27 +647,40 @@ if os.environ.get('PREVIEW'):
     mu.mem_write(DLG,bytes([3])); mu.mem_write(msg,struct.pack('<iIII',0x1d,0x55,0,0)); gui.clear(); call(SYM['dlg_hook'],msg)
     cbc=[g[1] for g in gui if g[0]=='create'][0][6]; HC=st()['hs']
     render(2,os.environ['PREVIEW']+'_dual.png')
-print('--- 7f. D009 waterfall page on every view ---')
-mu.mem_write(S+167,b'\0'); mu.mem_write(S+206,b'\1')
+print('--- 7f. D034 waterfall page only on the single-VFO view ---')
 for lay in (1,2,3):
+    mu.mem_write(S+167,b'\0'); mu.mem_write(S+206,b'\1')
     mu.mem_write(DLG,bytes([lay])); mu.mem_write(msg,struct.pack('<iIII',0x1d,0x55,0,0)); gui.clear(); call(SYM['dlg_hook'],msg)
     crl=[g[1][:6] for g in gui if g[0]=='create']
-    check(f'layout {lay}: main screen re-opened with the waterfall on gets the 160x96 waterfall window last (on top)',crl and crl[-1]==[0,16,160,96,0x55,2])
+    if lay==1:
+        check('layout 1: main screen re-opened with the waterfall on gets the 160x96 waterfall window last (on top)',crl and crl[-1]==[0,16,160,96,0x55,2])
+    else:
+        check(f'D034: layout {lay} re-opened with the waterfall flagged on falls back to bars (no waterfall window, flag cleared)',[0,16,160,96,0x55,2] not in crl and rd(S+206,1)[0]==0)
+# D036: RAM state survives a reset; a main-screen init with xTickCount lower than at the last init = restart -> bars
+BOOT_T=S+492; TK=0x1fff94a0; _tk=bytes(rd(TK,4))
+mu.mem_write(DLG,bytes([1])); mu.mem_write(TK,struct.pack('<I',50000)); mu.mem_write(msg,struct.pack('<iIII',0x1d,0x55,0,0)); call(SYM['dlg_hook'],msg)
+mu.mem_write(S+206,b'\1'); mu.mem_write(TK,struct.pack('<I',60000)); gui.clear(); call(SYM['dlg_hook'],msg)
+crl=[g[1][:6] for g in gui if g[0]=='create']
+check('D036: main screen re-opened later in the same run keeps the waterfall',crl and crl[-1]==[0,16,160,96,0x55,2] and rd(S+206,1)[0]==1)
+mu.mem_write(TK,struct.pack('<I',300)); gui.clear(); call(SYM['dlg_hook'],msg)
+crl=[g[1][:6] for g in gui if g[0]=='create']
+check('D036: after a restart (tick count went back) the main screen opens with bars, waterfall flag cleared',[0,16,160,96,0x55,2] not in crl and rd(S+206,1)[0]==0 and struct.unpack('<I',rd(BOOT_T,4))[0]==300)
+mu.mem_write(TK,_tk); mu.mem_write(BOOT_T,b'\0\0\0\0')
 if os.environ.get('WFDUMP'):
     import json,random
     random.seed(7); WFA=0x2001C000
-    for rr in range(55):
+    for rr in range(70):
         row=[0]*49
         for i in range(37):
             v=random.choice([0,0,0,0,0,0,1])
             if i==22: v=5
-            if i==9 and (6<=rr<=22 or 40<=rr<=50): v=7
-            if i in (8,10) and (6<=rr<=22 or 40<=rr<=50): v=3
+            if i==9 and (6<=rr<=22 or 40<=rr<=50 or 58<=rr<=66): v=7
+            if i in (8,10) and (6<=rr<=22 or 40<=rr<=50 or 58<=rr<=66): v=3
             if i==30 and 28<=rr<=33: v=7
             if i==4 and rr%9<2: v=3
             row[i]=v
         mu.mem_write(WFA+rr*49,bytes(row))
-    mu.mem_write(S+212,struct.pack('<I',54))
+    mu.mem_write(S+212,struct.pack('<I',69))
     sig=[-122,-124,-121,-125,-100,-123,-122,-124,-108,-72,-106,-125,-123,-122,-124,-125,-121,-123,-110,-122,-124,-123,-82,-121,-125,-122,-123,-124,-120,-122,-102,-124,-125,-121,-123,-122,-125]
     mu.mem_write(S+40,struct.pack('<37h',*sig))
     mu.mem_write(S+8,struct.pack('<I',146_520_000)); mu.mem_write(S+216,bytes([9,0]))
@@ -657,10 +689,92 @@ if os.environ.get('WFDUMP'):
     wfc=[(n,[a[0].decode(),list(a[1]),a[2]] if n=='text' else a) for n,a in gui if n in ('color','fill','text')]
     mu.mem_write(msg,struct.pack('<iIII',0x0f,st()['hm'],0,0)); gui.clear(); call(cbw,msg)
     mc=[(n,[a[0].decode(),list(a[1]),a[2]] if n=='text' else a) for n,a in gui if n in ('color','fill','text')]
-    json.dump({'wf':wfc,'meter':mc},open(os.environ['WFDUMP'],'w'))
-print('--- 12. P001: 2-VFO view always A/B ---')
-_o=0x38064-B; check('P001: module 5 case 2 (# cycle -> 2 VFOs) sets the shown mask to A|B, then the stock apply step',img[_o:_o+20]==bytes.fromhex('a06a90f8491021f0700141f0300180f849103ce0'))
-print('--- 11. P001 (D025/D027/D028) side-key PTT on a non-selected VFO, dark screen ---')
+    out={'wf':wfc,'meter':mc}
+    # D031: same page while receiving: tone + W/N tags replace the span labels (calibration build shows raw peaks)
+    mu.mem_write(S+156,b'\1'); mu.mem_write(S+224,b'\1'); mu.mem_write(S+228,struct.pack('<H',1413))
+    mu.mem_write(S+462,bytes([2,1])); mu.mem_write(S+468,struct.pack('<HHH',11500,41,46))  # diag shows 1150/41
+    CFGA=SYM['CFG']
+    for key,diag,chw in (('wf_rx',1,1),('wf_rx_final',0,1),('wf_rx_warn',0,0)):
+        mu.mem_write(CFGA+4*25,struct.pack('<I',diag)); mu.mem_write(S+463,bytes([chw]))
+        mu.mem_write(msg,struct.pack('<iIII',0x0f,0x777,0,0)); gui.clear(); call(cbw,msg)
+        out[key]=[(n,[a[0].decode(),list(a[1]),a[2]] if n=='text' else a) for n,a in gui if n in ('color','fill','text')]
+    mu.mem_write(CFGA+4*25,struct.pack('<I',struct.unpack_from('<I',img,CFGA-B+100)[0])); mu.mem_write(S+156,b'\0'); mu.mem_write(S+224,b'\0'); mu.mem_write(S+462,b'\0')
+    json.dump(out,open(os.environ['WFDUMP'],'w'))
+print('--- 10. D024 PTT Delay ---')
+mu.mem_write(0xE000E010,struct.pack('<I',7))   # SysTick CTRL: enabled, core clock -> 200 MHz / 200000 = 1 kHz
+PD_IDX,PD_KEY,PD_T0,PD_RAW,SPAN_OK,PTT_ON=S+248,S+249,S+252,S+256,S+178,S+197   # st_t offsets (offsetof, clang)
+TICKS=0x1fff94a0; RAW=0x20004000
+from keystone import Ks,KS_ARCH_ARM,KS_MODE_THUMB
+check('0x364b8 (Mmi queue receive) branches to pd_glue',img[0x364b8-B:0x364bc-B]==bytes(Ks(KS_ARCH_ARM,KS_MODE_THUMB).asm(f'b.w #{SYM["pd_glue"]}',0x364b8)[0]))
+def pdset(idx,t=0): mu.mem_write(PD_IDX,bytes([idx,0])); mu.mem_write(TICKS,struct.pack('<I',t))
+def pdcall(got,key=0x12,ev=1,typ=1,t=None):
+    if t is not None: mu.mem_write(TICKS,struct.pack('<I',t))
+    if got==1:
+        mu.mem_write(RAW,bytes([typ,key,0,0])+struct.pack('<I',ev)+b'\x77\x66\x55\x44')
+        if 0x12<=key<=0x15 and typ==1 and ev in (1,3,4): keyscan(key, ev==1)   # D035: scanner state follows the key
+    else: mu.mem_write(RAW,b'\xee'*12)
+    call(SYM['pd_filter'],RAW,got,RADIO); return r('R0')
+KEYSCAN=0x1fff92f8
+def keyscan(key,down): mu.mem_write(KEYSCAN+(5 if key==0x12 else key-0x11),bytes([key if down else 0]))
+def pdkey(): return rd(PD_KEY,1)[0]
+mu.mem_write(PTT_ON,b'\0'); mu.mem_write(SETB+0x1c,b'\0\0\0\0')
+for v,want in ((0x00,0),(0xff,0),(3,3),(7,7),(8,0),(0x23,0)):
+    EE[0xfd]=v; mu.mem_write(SPAN_OK,b'\0'); pdcall(0)
+    check(f'EEPROM 0xFD = {v:#04x} -> PTT Delay row {want}',rd(PD_IDX,1)[0]==want)
+EE[0xfd]=0; mu.mem_write(SPAN_OK,b'\1')
+pdset(0); check('Off: PTT down passes straight through',pdcall(1)==1 and pdkey()==0)
+pdset(4,1000)   # 250 ms (SysTick 1 kHz)
+check('250 ms: PTT down is held back',pdcall(1,t=1000)==0 and pdkey()==0x12)
+check('  queue timeout at +100 ms: nothing yet',pdcall(0,t=1100)==0 and pdkey()==0x12)
+check('  long-press event while waiting is dropped',pdcall(1,ev=2,t=1150)==0 and pdkey()==0x12)
+check('  other key while waiting passes',pdcall(1,key=0x05,ev=1,t=1160)==1 and pdkey()==0x12)
+check('  non-key message while waiting passes',pdcall(1,typ=3,t=1170)==1)
+check('  released at +200 ms: release dropped, nothing pending',pdcall(1,ev=3,t=1200)==0 and pdkey()==0)
+check('  later timeouts do nothing (no TX after a brush)',pdcall(0,t=1600)==0)
+check('held: still waiting at +249 ms',pdcall(1,t=5000)==0 and pdcall(0,t=5249)==0)
+got=pdcall(0,t=5250)
+check('  at +250 ms the saved PTT down is handed to the stock code (all 12 bytes)',got==1 and rd(RAW,12)==bytes([1,0x12,0,0,1,0,0,0,0x77,0x66,0x55,0x44]) and pdkey()==0)
+check('  then the release passes (stock ends TX)',pdcall(1,ev=3,t=6000)==1)
+check('  release after a long press also cancels a waiting PTT',pdcall(1,t=7000)==0 and pdcall(1,ev=4,t=7100)==0 and pdkey()==0)
+pdset(7,0xfffffff0)
+check('500 ms across the tick counter wrap',pdcall(1,t=0xfffffff0)==0 and pdcall(0,t=0x1e0)==0 and pdcall(0,t=0x1e4)==1)
+pdset(4,0)
+mu.mem_write(0xE000E010,struct.pack('<I',3)); mu.mem_write(0xE000E014,struct.pack('<I',24_999)); pdset(4,0)   # core/8 source, 1 kHz
+check('SysTick on core/8: still 250 ms',pdcall(1,t=0)==0 and pdcall(0,t=249)==0 and pdcall(0,t=250)==1)
+# D035: release never seen by the Mmi task, key already up when the delay ends -> no TX
+pdcall(0,t=0); pdcall(1,t=1000); keyscan(0x12,False)
+check('D035: main PTT let go but no release message: nothing delivered after the delay, pending cleared',pdcall(0,t=1300)==0 and pdkey()==0 and pdcall(0,t=1600)==0)
+mu.mem_write(SETB+0x1c,b'\x1f'); pdcall(1,key=0x14,t=2000); keyscan(0x14,False)
+check('D035: same for SK1 as Prog PTT (scanner slot 3)',pdkey()==0x14 and pdcall(0,t=2300)==0 and pdkey()==0)
+mu.mem_write(SETB+0x1c,b'\0')
+pdcall(1,t=3000)
+check('D035: still pressed: delivered as before',pdcall(0,t=3300)==1 and pdkey()==0)
+pdcall(1,ev=3,t=3400)
+mu.mem_write(0xE000E010,struct.pack('<I',7)); mu.mem_write(0xE000E014,struct.pack('<I',199_999)); pdset(4,0)
+check('SK1 without Prog PTT / Side Key PTT: not delayed',pdcall(1,key=0x14)==1 and pdkey()==0)
+mu.mem_write(SETB+0x1c,b'\x1f')
+check('SK1 = Prog PTT: delayed',pdcall(1,key=0x14,t=10)==0 and pdkey()==0x14 and pdcall(1,key=0x14,ev=3,t=20)==0 and pdkey()==0)
+mu.mem_write(SETB+0x1c,b'\0'); mu.mem_write(SETB+0x1e,b'\x1f')
+check('SK2 = Prog PTT: delayed, SK1 not',pdcall(1,key=0x14,t=30)==1 and pdcall(1,key=0x15,t=30)==0 and pdkey()==0x15 and pdcall(1,key=0x15,ev=3)==0)
+mu.mem_write(SETB+0x1e,b'\0')
+call(SYM['kfm_tables'])
+nm=struct.unpack('<5I',rd(0x2001BA80,20)); ent=struct.unpack('<15I',rd(0x2001BAA0,60))
+check('Key Function menu: 4 = Side Key PTT, 5 = PTT Delay (entry table at 0x2001BAA0)',
+      rd(nm[3],13)==b'Side Key PTT\0' and rd(nm[4],10)==b'PTT Delay\0' and ent[11]==SYM['pp_module']|1 and ent[14]==SYM['pd_module']|1)
+check('Key Function menu counts: 6 items (D046)',all(img[a-B:a-B+len(o)]==o for a,o in ((0x1c53c,bytes.fromhex('062c')),(0x1c6ce,bytes.fromhex('0521')))))
+PG_WHICH,PG_VAL=S+196,S+180
+def pdpage(sel,saved):
+    mu.mem_write(PG_WHICH,b'\3'); mu.mem_write(PG_VAL,bytes([sel])); mu.mem_write(PD_IDX,bytes([saved]))
+    f,t,ins=paint(SYM['bs_list_cb'],0x777,140,94); return [x[0].decode() for x in t],[x for x in f if x[1:4:2]!=[0,93] and x[2]==139],ins
+t,bars,ins=pdpage(0,0)
+check('PTT Delay page: rows Off..300 ms shown, bar on row 1, all inside the 140x94 list',t==['Off','100 ms','150 ms','200 ms','250 ms','300 ms'] and ins and [b[1] for b in bars]==[0])
+t,bars,ins=pdpage(7,4)
+check('  selection on 500 ms: list scrolled to 150..500 ms, bar on the 6th row (y70)',t==['150 ms','200 ms','250 ms','300 ms','400 ms','500 ms'] and [b[1] for b in bars]==[70] and ins)
+print('   rows at sel 7:',t,' bar y:',[b[1] for b in bars])
+mu.mem_write(PG_WHICH,b'\0')
+print('--- 12. D029: 2-VFO view always A/B ---')
+_o=0x38064-B; check('D029: module 5 case 2 (# cycle -> 2 VFOs) sets the shown mask to A|B, then the stock apply step',img[_o:_o+20]==bytes.fromhex('a06a90f8491021f0700141f0300180f849103ce0'))
+print('--- 11. D025 side-key PTT on a non-selected VFO, dark screen ---')
 zl=[]
 def h_zone(uc,a,sz,u): zl.append(('zone',r('R0'),r('R1'),r('R2'))); uc.mem_write(r('R1'),b'\x5a'*0x90); ret(uc,0)
 def h_ch(uc,a,sz,u):
@@ -674,7 +788,7 @@ def h_post(uc,a,sz,u):
     ret(uc,0)
 mu.hook_add(UC_HOOK_CODE,h_zone,begin=0x31ffa,end=0x31ffa); mu.hook_add(UC_HOOK_CODE,h_ch,begin=0x31f0a,end=0x31f0a)
 mu.hook_add(UC_HOOK_CODE,h_rec,begin=0x3140c,end=0x3140c); mu.hook_add(UC_HOOK_CODE,h_post,begin=0x157ba,end=0x157ba)
-ZLIST=0x20008000; ZREC=0x20008200; ZFIX=S+224; PTT_MINE,PTT_VFO=S+200,S+199
+ZLIST=0x20008000; ZREC=0x20008200; ZFIX=S+250; PTT_MINE,PTT_VFO=S+200,S+199
 LIST0=bytes(range(0x90)); REC0=bytes(range(0x80,0xa8))
 def bufs(): mu.mem_write(ZLIST,LIST0); mu.mem_write(ZREC,REC0); mu.mem_write(RADIO+0x140,struct.pack('<H',0x123))
 def bufs_ok(): return rd(ZLIST,0x90)==LIST0 and rd(ZREC,0x28)==REC0 and rd(RADIO+0x140,2)==struct.pack('<H',0x123)
@@ -721,25 +835,25 @@ check('0x38482 (freq-mode set-up) calls fm_post',img[0x38482-B:0x38486-B]==bytes
 g0=SYM['ptt_glue']-B
 check('ptt_glue passes the radio (r4) as the third argument',img[g0:g0+6]==bytes.fromhex('284631462246'))
 check('0x38498 (PTT handler exit) branches to ptt_exit_glue',img[0x38498-B:0x3849c-B]==bytes(Ks(KS_ARCH_ARM,KS_MODE_THUMB).asm(f'b.w #{SYM["ptt_exit_glue"]}',0x38498)[0]))
-# dark screen (wake_filter: Mmi queue receive, no PTT Delay in P001)
-RAW=0x20003400
-def pdcall(got,key=0x12,ev=1,typ=1,t=None):
-    if got==1: mu.mem_write(RAW,bytes([typ,key,0,0])+struct.pack('<I',ev)+b'\x77\x66\x55\x44')
-    else: mu.mem_write(RAW,b'\xee'*12)
-    call(SYM['wake_filter'],RAW,got,RADIO); return r('R0')
+# dark screen
 lit=[]; VT=0x20008100; FNL=0x7ff00
 def h_lit(uc,a,sz,u): lit.append((r('R0'),r('R1'))); ret(uc,0)
 mu.hook_add(UC_HOOK_CODE,h_lit,begin=FNL,end=FNL); mu.mem_write(FNL,b'\x70\x47')
 mu.mem_write(RADIO+0x8c,struct.pack('<I',VT)); mu.mem_write(VT+0x14,struct.pack('<I',FNL|1)); mu.mem_write(SETB+0x55,bytes([0x50]))
-mu.mem_write(SETB+0x1c,b'\x1f'); mu.mem_write(RADIO+8,b'\0')
+pdset(0); mu.mem_write(SETB+0x1c,b'\x1f'); mu.mem_write(RADIO+8,b'\0')
 check('screen dark, SK1 = PTT, no delay: backlight turned on (level 5) and the down passes',pdcall(1,key=0x14)==1 and lit==[(RADIO,5)])
 lit.clear(); mu.mem_write(RADIO+8,b'\x80')
 check('  screen lit: nothing extra',pdcall(1,key=0x14)==1 and lit==[])
 lit.clear(); mu.mem_write(RADIO+8,b'\0')
 check('  main PTT: stock lights it itself, not us',pdcall(1,key=0x12)==1 and lit==[])
 check('  SK1 normal function (not PTT): stock behaviour (first press only wakes the screen)',(mu.mem_write(SETB+0x1c,b'\0'),pdcall(1,key=0x14))[1]==1 and lit==[])
-mu.mem_write(SETB+0x1c,b'\0'); mu.mem_write(RADIO+8,b'\0')
-check('  queue timeout: nothing to process',pdcall(0)==0)
-print('--- P002: VFO C record bit 0x1e.5 is ignored ---')
-_o=0x105d4-B; check('P002: 0x105d4 movs r2,#0 (record bit 0x1e.5 never reaches the RF setup)',img[_o:_o+2]==bytes.fromhex('0022'))
+mu.mem_write(SETB+0x1c,b'\x1f'); pdset(4,0); lit.clear()
+check('  with PTT Delay: a brush leaves the screen dark',pdcall(1,key=0x14,t=0)==0 and pdcall(1,key=0x14,ev=3,t=50)==0 and lit==[])
+check('  held past the delay: light on when the down is delivered',pdcall(1,key=0x14,t=100)==0 and pdcall(0,t=350)==1 and lit==[(RADIO,5)])
+mu.mem_write(SETB+0x1c,b'\0'); mu.mem_write(RADIO+8,b'\0'); pdset(0)
+print('--- D030: scramble bit from the record is ignored ---')
+_o=0x105d4-B; check('D030: 0x105d4 movs r2,#0 (record scramble bit never reaches REG_31)',img[_o:_o+2]==bytes.fromhex('0022'))
+check('D040: channel list has 3 VFO rows (0x16ff4 movs r0,#3), no slot-2 skip on open (0x16ffc nop) or on pick (0x17296 nop)',img[0x16ff4-B:0x16ff6-B]==bytes.fromhex('0320') and img[0x16ffc-B:0x16ffe-B]==bytes.fromhex('00bf') and img[0x17296-B:0x17298-B]==bytes.fromhex('00bf'))
+import capstone as _cv; _i=next(_cv.Cs(_cv.CS_ARCH_ARM,_cv.CS_MODE_THUMB).disasm(img[0x16e10-B:0x16e14-B],0x16e10))
+check('P003: channel list VFO row names come from vfo_name (bl at 0x16e10), not the codeplug record',_i.mnemonic=='bl' and int(_i.op_str.lstrip('#'),16)==SYM['vfo_name']&~1)
 print(); print('RESULT:','ALL CHECKS PASS' if ok else 'FAILURES PRESENT'); sys.exit(0 if ok else 1)
